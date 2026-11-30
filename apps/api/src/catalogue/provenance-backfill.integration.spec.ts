@@ -4,6 +4,7 @@ import * as path from 'path';
 import { CatalogueProvenance } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
+import { resolveDefaultFixturesDir } from './provenance-audit.evidence.js';
 import {
   assertDisposableExecution,
   ProvenanceBackfillService,
@@ -11,11 +12,12 @@ import {
   saveJournal,
 } from './provenance-backfill.service.js';
 
-const target = process.env.CINESPHERE_E2E_DATABASE_URL;
-if (!target || new URL(target).pathname.slice(1) !== 'cinesphere_test_m1c_20261130') {
-  throw new Error(
-    'M1-C integration tests require the dedicated cinesphere_test_m1c_20261130 database.',
-  );
+const target = process.env.CINESPHERE_E2E_DATABASE_URL ?? process.env.DATABASE_URL;
+const targetName = target ? new URL(target).pathname.slice(1) : '';
+if (
+  !/^(?:cinesphere[_-](?:test|e2e)|(?:test|e2e)[_-]cinesphere)(?:[_-][a-z0-9]+)*$/i.test(targetName)
+) {
+  throw new Error('M1-C integration tests require an explicitly named disposable test database.');
 }
 
 describe('guarded provenance backfill on disposable PostgreSQL', () => {
@@ -28,7 +30,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     prisma = new PrismaService();
     await prisma.$connect();
     const identity = await prisma.checkConnection();
-    expect(identity.databaseName).toBe('cinesphere_test_m1c_20261130');
+    expect(identity.databaseName).toBe(targetName);
     expect(identity.systemIdentifier).toBeTruthy();
     service = new ProvenanceBackfillService(prisma, new PipelineTrackingService(prisma));
   });
@@ -49,11 +51,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     };
     expect(() => assertDisposableExecution(identity, 'cinesphere', true)).toThrow(/refused/);
     expect(() =>
-      assertDisposableExecution(
-        { ...identity, databaseName: 'cinesphere_test_m1c_20261130' },
-        'cinesphere_test_m1c_20261130',
-        false,
-      ),
+      assertDisposableExecution({ ...identity, databaseName: targetName }, targetName, false),
     ).toThrow(/refused/);
   });
 
@@ -62,9 +60,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     const file = path.join(dir, 'locked.json');
     fs.writeFileSync(`${file}.lock`, 'operator active');
     try {
-      await expect(
-        service.execute(plan, file, plan.digest, 'cinesphere_test_m1c_20261130', true),
-      ).rejects.toThrow();
+      await expect(service.execute(plan, file, plan.digest, targetName, true)).rejects.toThrow();
       expect(fs.existsSync(file)).toBe(false);
     } finally {
       fs.unlinkSync(`${file}.lock`);
@@ -90,25 +86,13 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     expect(plan.exclusions.conflicting_or_incomplete).toBeGreaterThan(0);
     await service.verify(plan);
     await expect(
-      service.execute(
-        plan,
-        path.join(dir, 'wrong.json'),
-        'wrong',
-        'cinesphere_test_m1c_20261130',
-        true,
-      ),
+      service.execute(plan, path.join(dir, 'wrong.json'), 'wrong', targetName, true),
     ).rejects.toThrow(/digest/);
     expect((await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } })).provenance).toBe(
       'UNKNOWN',
     );
     const journalPath = path.join(dir, 'run.json');
-    const journal = await service.execute(
-      plan,
-      journalPath,
-      plan.digest,
-      'cinesphere_test_m1c_20261130',
-      true,
-    );
+    const journal = await service.execute(plan, journalPath, plan.digest, targetName, true);
     expect(journal.status).toBe('completed');
     expect(journal.promotedIds).toHaveLength(2);
     expect((await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } })).provenance).toBe(
@@ -122,21 +106,10 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     interrupted.chunks[0].status = 'started';
     interrupted.promotedIds = [];
     saveJournal(journalPath, interrupted);
-    const resumed = await service.execute(
-      plan,
-      journalPath,
-      plan.digest,
-      'cinesphere_test_m1c_20261130',
-      true,
-    );
+    const resumed = await service.execute(plan, journalPath, plan.digest, targetName, true);
     expect(resumed.promotedIds).toHaveLength(2);
     expect(resumed.chunks[0].status).toBe('completed');
-    const recovered = await service.recover(
-      plan,
-      journalPath,
-      'cinesphere_test_m1c_20261130',
-      true,
-    );
+    const recovered = await service.recover(plan, journalPath, targetName, true);
     expect(recovered.recoveredIds).toHaveLength(2);
     expect((await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } })).provenance).toBe(
       'UNKNOWN',
@@ -155,13 +128,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     });
     await expect(service.verify(plan)).rejects.toThrow(/stale/);
     await expect(
-      service.execute(
-        plan,
-        path.join(dir, 'stale.json'),
-        plan.digest,
-        'cinesphere_test_m1c_20261130',
-        true,
-      ),
+      service.execute(plan, path.join(dir, 'stale.json'), plan.digest, targetName, true),
     ).rejects.toThrow(/stale/);
     expect((await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } })).provenance).toBe(
       CatalogueProvenance.UNKNOWN,
@@ -182,13 +149,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     });
     try {
       await expect(
-        service.execute(
-          plan,
-          path.join(dir, 'failure.json'),
-          plan.digest,
-          'cinesphere_test_m1c_20261130',
-          true,
-        ),
+        service.execute(plan, path.join(dir, 'failure.json'), plan.digest, targetName, true),
       ).rejects.toThrow(/Candidate changed/);
     } finally {
       verify.mockRestore();
@@ -200,12 +161,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
       'UNKNOWN',
     );
     await prisma.tvShow.update({ where: { id: tv.id }, data: { provenance: 'TMDB' } });
-    const recovered = await service.recover(
-      plan,
-      path.join(dir, 'failure.json'),
-      'cinesphere_test_m1c_20261130',
-      true,
-    );
+    const recovered = await service.recover(plan, path.join(dir, 'failure.json'), targetName, true);
     expect(recovered.recoveredIds).toHaveLength(0);
     expect((await prisma.tvShow.findUniqueOrThrow({ where: { id: tv.id } })).provenance).toBe(
       'TMDB',
@@ -223,14 +179,14 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     });
     const plan = await service.plan();
     const journalPath = path.join(dir, 'recovery-conflict.json');
-    await service.execute(plan, journalPath, plan.digest, 'cinesphere_test_m1c_20261130', true);
+    await service.execute(plan, journalPath, plan.digest, targetName, true);
     await prisma.movie.update({
       where: { id: movie.id },
       data: { overview: 'Later legitimate edit' },
     });
-    await expect(
-      service.recover(plan, journalPath, 'cinesphere_test_m1c_20261130', true),
-    ).rejects.toThrow(/row changed/);
+    await expect(service.recover(plan, journalPath, targetName, true)).rejects.toThrow(
+      /row changed/,
+    );
     expect((await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } })).provenance).toBe(
       'TMDB',
     );
@@ -238,7 +194,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
 
   it('journals and selectively recovers more than one bounded chunk', async () => {
     const fixture = JSON.parse(
-      fs.readFileSync(path.resolve('ml/benchmark/fixtures/seeding_checkpoint.json'), 'utf8'),
+      fs.readFileSync(path.join(resolveDefaultFixturesDir(), 'seeding_checkpoint.json'), 'utf8'),
     ) as { completed_movie_ids: number[] };
     multiChunkIds.push(
       ...fixture.completed_movie_ids.filter((id) => id !== 11 && id !== 12).slice(0, 51),
@@ -253,22 +209,11 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     });
     const plan = await service.plan();
     const journalPath = path.join(dir, 'multi-chunk.json');
-    const journal = await service.execute(
-      plan,
-      journalPath,
-      plan.digest,
-      'cinesphere_test_m1c_20261130',
-      true,
-    );
+    const journal = await service.execute(plan, journalPath, plan.digest, targetName, true);
     expect(journal.chunks.length).toBeGreaterThan(1);
     expect(journal.chunks.every((chunk) => chunk.status === 'completed')).toBe(true);
     expect(journal.reconciliationStatus).toBe('verified');
-    const recovered = await service.recover(
-      plan,
-      journalPath,
-      'cinesphere_test_m1c_20261130',
-      true,
-    );
+    const recovered = await service.recover(plan, journalPath, targetName, true);
     expect(recovered.recoveredIds).toHaveLength(plan.candidates.length);
     expect(
       await prisma.movie.count({
