@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 4 Complete; Stage 5.0.4 and the observability foundation complete; Stage 5.1 M1-A/M1-B implemented, M1-C/M1-D and M2–M6 pending; Stage 5.2 deferred<br>
+**Status:** Phase 4 Complete; Stage 5.0.4 and the observability foundation complete; Stage 5.1 M1-A/M1-B implemented, M1-C TMDB-only mechanism verified on disposable PostgreSQL but actual backfill pending, M1-D and M2–M6 pending; Stage 5.2 deferred<br>
 **Last Updated:** 2026-11-30<br>
 **Version:** 2.3
 
@@ -286,7 +286,7 @@ The following are explicitly outside the scope of this project and should not be
 
 > See [`tasks.md`](../tasks.md) for detailed per-phase task lists with completion status.
 
-Stage 5.1 M1-C has a completed [feasibility assessment and proposed runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). Its row-level plan and current database state remain unverified; implementation and execution are pending separate approval.
+Stage 5.1 M1-C has a completed [feasibility assessment and runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md) and a test-only TMDB backfill mechanism. Disposable-database verification is complete; the actual development-database row set and backup readiness remain unverified, and execution requires separate approval.
 
 ---
 

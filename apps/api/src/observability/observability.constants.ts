@@ -38,6 +38,14 @@ export const ALLOWED_METADATA_KEYS = [
   'partialTvCount',
   'leaseName',
   'fencingToken',
+  'planDigest',
+  'evidenceDigest',
+  'backfillRunId',
+  'executionMode',
+  'chunkCount',
+  'retryCount',
+  'unresolvedCount',
+  'reconciliationStatus',
 ] as const;
 
 export const SAFE_ERROR_SUMMARIES: Readonly<Record<string, string>> = {

@@ -3,12 +3,12 @@
 ## Version 0.7.9: Stage 5.1 Compatibility & Observability Alignment Amendment
 
 **Document Version:** 0.7.9 (Scoped Compatibility Amendment to V0.7.8)  
-**Status:** **ACCEPTED SPECIFICATION — M1-A AND M1-B IMPLEMENTED; M1-C–M6 PENDING**
+**Status:** **ACCEPTED SPECIFICATION — M1-A AND M1-B IMPLEMENTED; M1-C TEST-ONLY MECHANISM VERIFIED, BACKFILL PENDING; M1-D–M6 PENDING**
 **Date:** 2026-11-27  
 **Reference Specification:** [PHASE_5_TECHNICAL_DESIGN_PROPOSAL_V0.7.4_CORRECTION_ADDENDUM.md](file:///c:/Users/Nilanga/Desktop/CineSphere/docs/PHASE_5_TECHNICAL_DESIGN_PROPOSAL_V0.7.4_CORRECTION_ADDENDUM.md) (V0.7.8 — Preserved Unchanged)
 
 > [!IMPORTANT]
-> **Current implementation boundary:** M1-A schema/provenance/integrity work and M1-B read-only provenance-audit tooling are implemented. M1-C backfill has not been authorized or executed; M1-D and M2–M6 remain pending. V0.7.8 remains preserved unchanged as the historical specification amended by this document.
+> **Current implementation boundary:** M1-A schema/provenance/integrity work and M1-B read-only provenance-audit tooling are implemented. M1-C's TMDB-only administrative mechanism is verified on disposable PostgreSQL; no development-database backfill has been authorized or executed. M1-D and M2–M6 remain pending. V0.7.8 remains preserved unchanged as the historical specification amended by this document.
 
 The [M1-C feasibility assessment and proposed runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md) identifies the row-level evidence and recovery gates still required before execution.
 

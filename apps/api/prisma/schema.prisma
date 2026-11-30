@@ -113,6 +113,19 @@ model Movie {
   @@map("movies")
 }
 
+// Atomic receipts for the administrative M1-C provenance backfill. Written in the
+// same transaction as each chunk, so recovery never infers ownership from row state.
+model ProvenanceBackfillChunk {
+  runId        String   @map("run_id") @db.Uuid
+  chunkId      Int      @map("chunk_id")
+  planDigest   String   @map("plan_digest") @db.VarChar(64)
+  candidateIds String[] @map("candidate_ids") @db.Uuid
+  committedAt  DateTime @default(now()) @map("committed_at") @db.Timestamptz(6)
+
+  @@id([runId, chunkId])
+  @@map("provenance_backfill_chunks")
+}
+
 // ── Catalogue: TV Show ────────────────────────────────────────────────────────
 
 model TvShow {

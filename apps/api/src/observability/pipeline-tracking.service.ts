@@ -58,6 +58,9 @@ const NUMERIC_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
   'pagesProcessed',
   'partialTvCount',
   'fencingToken',
+  'chunkCount',
+  'retryCount',
+  'unresolvedCount',
 ]);
 
 const STRING_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
@@ -67,6 +70,11 @@ const STRING_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
   'modelRevision',
   'device',
   'leaseName',
+  'planDigest',
+  'evidenceDigest',
+  'backfillRunId',
+  'executionMode',
+  'reconciliationStatus',
 ]);
 
 export class HeartbeatThrottler {

@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 — Stage 5.1 in progress (M1-A schema/provenance/integrity and M1-B read-only provenance-audit tooling implemented; M1-C/M1-D and M2–M6 pending)
+**Current phase:** Phase 5 — Stage 5.1 in progress (M1-A and M1-B implemented; M1-C TMDB-only mechanism verified on disposable PostgreSQL, with actual backfill pending; M1-D and M2–M6 pending)
 
 **What exists & is verified:**
 

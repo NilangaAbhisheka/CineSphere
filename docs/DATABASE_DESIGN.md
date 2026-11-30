@@ -543,6 +543,12 @@ To prevent race conditions, orphan child records, and invalid cross-show episode
 
 ---
 
+### 3.15c ProvenanceBackfillChunk (`provenance_backfill_chunks`) [M1-C test verification]
+
+This operational receipt has primary key `(run_id UUID, chunk_id INTEGER)`, plus `plan_digest VARCHAR(64)`, `candidate_ids UUID[]`, and `committed_at TIMESTAMPTZ`. The M1-C service inserts one receipt in the **same transaction** as a successful 50-row maximum chunk. A committed receipt proves which candidate IDs the chunk changed even if the local journal update was interrupted. Resume and recovery compare its plan digest and exact candidate IDs against the approved plan; they never infer ownership from a row being `TMDB`. It contains no personal library data or credentials. The tracked migration has been applied and tested only on disposable PostgreSQL; it has not been applied to the `cinesphere` development database.
+
+---
+
 ### 3.16 MediaEmbedding, EmbeddingCoordination & JobLeases [M1-A Implemented — Stage 5.1]
 
 **Purpose:** Stores 768-dimensional semantic embedding vectors (`sentence-transformers/all-mpnet-base-v2`, rev `9a3225965996d404b775526de6dbfe85d3368642`) separately from `movies` and `tv_shows` so Prisma manages standard relational tables while `VectorRepository` executes parameterized `pgvector` SQL (`V0.7.8` + `V0.7.9`).

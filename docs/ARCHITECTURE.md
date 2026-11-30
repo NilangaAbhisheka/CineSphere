@@ -4,9 +4,9 @@
 **Last Updated:** 2026-11-30<br>
 **Version:** 2.3
 
-> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. The M1-C backfill, M1-D verification, production embedding generation (M2–M5), Stage 5.1 completion verification (M6), recommendation intelligence, and Movie Universe visualization remain pending.
+> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation verified against disposable PostgreSQL; its development-database backfill remains pending. M1-D, production embedding generation (M2–M5), Stage 5.1 completion verification (M6), recommendation intelligence, and Movie Universe visualization remain pending.
 
-The proposed M1-C transaction, concurrency, and recovery approach is documented in the [M1-C feasibility assessment](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md); it is not an implemented runtime path.
+The implemented test-only M1-C administrative workflow and its transaction, concurrency, and recovery limits are documented in the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). It is not an application runtime path.
 
 ---
 

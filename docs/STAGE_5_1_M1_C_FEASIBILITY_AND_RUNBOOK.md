@@ -1,6 +1,26 @@
 # Stage 5.1 M1-C feasibility assessment and execution plan
 
-**Status:** Assessment complete on 2026-11-30; M1-C implementation and database execution have not begun.<br>
+## Implemented test-only administrative workflow (2026-11-30)
+
+`apps/api/src/catalogue/provenance-backfill.service.ts` and `apps/api/src/scripts/run-provenance-backfill.ts` implement a TMDB-only plan, verification, conditional chunked execution, local journal, resume, and selective recovery. The CLI never loads `.env` implicitly. `plan` requires an explicit `DATABASE_URL` or `CINESPHERE_E2E_DATABASE_URL`, and writes a new JSON plan file with mode `0600`. `verify` regenerates evidence and the row set from a fresh read-only repeatable-read snapshot. The plan hash covers database system identifier, database OID, database name, port, validated artifact digests, candidate identities, revisions and sync timestamps, and exclusion counts. Generation time is informational and not included in the digest. The historical reconciliation CSV is never accepted as a plan.
+
+Run from the repository root after building the API:
+
+```powershell
+node apps/api/dist/scripts/run-provenance-backfill.js plan --plan <new-plan.json>
+node apps/api/dist/scripts/run-provenance-backfill.js verify --plan <plan.json>
+node apps/api/dist/scripts/run-provenance-backfill.js status --journal <journal.json>
+```
+
+`execute` and `recover` additionally require `CINESPHERE_E2E_DATABASE_URL`, `CINESPHERE_ALLOW_PROVENANCE_BACKFILL_TEST=true`, `--execute`, and `--expected-db` matching the resolved database identity. Execution also requires `--approved-digest` equal to the saved plan hash and a `--journal` path. The service refuses `cinesphere` and any name outside the disposable test/e2e naming convention. **This implementation cannot write the development database.** Enabling a later real backfill requires a separate code and operational review; this task does not provide that authorization.
+
+Candidates require validated completed evidence, matching media and TMDB ID, `UNKNOWN` provenance, non-null sync time, usable title/name and overview, and no synthetic, failed, or partial evidence. The initial chunk size is 50 rows, one chunk transaction at a time, `READ COMMITTED`, with a 20-second transaction timeout. Each `updateMany` includes internal ID, TMDB ID, `UNKNOWN`, metadata revision, and sync time. A changed candidate aborts and rolls back its entire chunk. Existing database triggers increment metadata revision and can mark embeddings stale. No other catalogue fields are intentionally changed. A new run validates the full plan before any write; a resumed run validates evidence and every pending row, and reconciles interrupted chunks against exact post-update revision/provenance. A final row-level read verifies every candidate's ID, TMDB ID, provenance, and revision before marking the journal complete. Ambiguous state stops for manual inspection.
+
+The journal is an operator-held, atomically renamed JSON file. It records the run ID, plan hash, database identity, chunk and candidate IDs, completed promotions, recovery progress, retries, and telemetry run ID. A `provenance_backfill_chunks` receipt is inserted in each chunk transaction; its run ID, chunk ID, plan hash, and exact candidate IDs prove commit ownership after a crash. Keep the plan and journal with the verified backup; do not commit row-level copies. An exclusive `.lock` file prevents concurrent execution or recovery for the same journal; a crash leaves the lock for operator inspection before any manual removal. If the journal is lost or a receipt differs from the plan, stop for manual reconciliation. Selective recovery changes `TMDB` back to `UNKNOWN` only when a receipt exists and the row still has the expected revision and sync time; later legitimate catalogue changes cause a refusal. It is a compensating operation, so recovery itself increments revision and may stale embeddings.
+
+`PipelineTrackingService` records a `provenance_backfill` manual run, plan/evidence digests, run ID, execution mode, chunk/retry/unresolved counts, heartbeat, promoted/skipped counts, and terminal status. The local journal and atomic database receipts jointly establish row-level recovery state. The disposable database `cinesphere_test_m1c_20261130` received all eleven tracked migrations and passed seven focused PostgreSQL integration tests covering guards, journal locking, promotion, resume, stale plans, concurrent change during a chunk, multiple chunks, and guarded recovery. No actual `cinesphere` catalogue row was changed. Before any real execution, regenerate the plan, review every row and exclusion, verify a restorable backup and journal storage, rerun disposable verification, and obtain separate authorization for the exact row set.
+
+**Status:** Assessment complete on 2026-11-30; TMDB-only implementation and disposable-database verification complete; development-database execution has not begun.<br>
 **Verdict:** **FEASIBLE WITH REQUIRED CORRECTIONS** for implementation design; **NO-GO for execution** until the row-level and operational gates below pass.<br>
 **Scope:** Controlled provenance upgrades only. M1-D embedding eligibility verification and M2–M6 remain separate milestones.
 
