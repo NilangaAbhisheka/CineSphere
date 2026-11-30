@@ -1,10 +1,12 @@
 # CineSphere — System Architecture
 
-**Status:** Active / Implemented Baseline (Phases 1–4 Complete; Stage 5.0.4 Benchmark & TD-08 Complete; Pre-Stage 5.1 Observability Foundation Implemented)<br>
-**Last Updated:** 2026-11-27<br>
-**Version:** 2.2
+**Status:** Active / Implemented Baseline (Phases 1–4, Stage 5.0.4, observability foundation, and Stage 5.1 M1-A/M1-B implemented; later Stage 5.1 milestones pending)<br>
+**Last Updated:** 2026-11-30<br>
+**Version:** 2.3
 
-> This document describes the CineSphere system architecture. The foundation (Phase 1), catalogue and TMDB integration (Phase 2), personal library & tracking system (Phase 3 Stages 3.0–3.8), personal statistics & data import/export (Phase 4 Stages 4.1–4.5), and candidate embedding benchmark preparation tooling (Phase 5 Stage 5.0) are fully implemented and verified with automated test suites. Production recommendation engine implementation (Stage 5.1), recommendation intelligence, and the Movie Universe visualization remain design specifications.
+> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. The M1-C backfill, M1-D verification, production embedding generation (M2–M5), Stage 5.1 completion verification (M6), recommendation intelligence, and Movie Universe visualization remain pending.
+
+The proposed M1-C transaction, concurrency, and recovery approach is documented in the [M1-C feasibility assessment](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md); it is not an implemented runtime path.
 
 ---
 
@@ -127,7 +129,7 @@ flowchart TD
 - `StatsModule`: Live viewing statistics calculations and metrics (`GET /api/stats/overview`, `/genres`, `/activity`, `/ratings`).
 - `ImportModule`: Personal tracking data import with RFC 4180 CSV parsing, strict ISO 8601 validation, TMDB catalogue resolution, atomic `READ COMMITTED` transactions, and `PipelineTrackingService` instrumentation (`import_json`, `import_csv`) recording non-PII counters and outcomes (`POST /api/import/json`, `/api/import/csv`).
 - `ExportModule`: Personal tracking data export providing full-fidelity JSON backups (symmetric with v1.0 import) and flat RFC 4180 CSV exports with `REPEATABLE READ` snapshot isolation, zero silent data loss enforcement, and `no-store` cache headers (`GET /api/export/json`, `/api/export/csv`).
-- **Planned Stage 5.1–5.2 Integration (Not Yet Implemented):** Future Stage 5.1 embedding generation (`ml_embedding_generation`) and Stage 5.2 daily TMDB catalogue synchronization (`CatalogueSyncService`) will emit run history to `PipelineTrackingService` from NestJS, while Python remains a stateless JSONL compute CLI.
+- **Planned Stage 5.1–5.2 Runtime Integration:** Stage 5.1 M1-A/M1-B foundations are implemented, but production embedding generation (`ml_embedding_generation`) is not. Future embedding generation and deferred Stage 5.2 daily TMDB catalogue synchronization (`CatalogueSyncService`) will emit run history to `PipelineTrackingService` from NestJS, while Python remains a stateless JSONL compute CLI.
 - Swagger / OpenAPI documentation automatically generated and served at `/api/docs`.
 
 **Does not:**
@@ -153,7 +155,7 @@ flowchart TD
 
 ---
 
-### 2.4 Python ML Package — `ml/` [Tooling Implemented, Algorithms Planned for Phase 5+]
+### 2.4 Python ML Package — `ml/` [Benchmark Tooling Implemented; Production Algorithms Pending]
 
 **Technology:** Python 3.12, Pytest, Ruff (active); Sentence Transformers, scikit-learn, HDBSCAN, UMAP-learn (planned)
 
@@ -166,9 +168,10 @@ flowchart TD
 - Seeding Pipeline Infrastructure (`ml/benchmark/scripts/generate_candidate_manifest.py`, `run_seeding_batch.py`): Candidate manifest generation with TMDB discovery endpoints, 25% non-English language quota, probe exclusion, atomic write, deterministic SHA-256 digest; resumable batch runner with dry-run default, dual `--execute` + `CINESPHERE_ALLOW_CATALOGUE_SEEDING=true` safeguards, atomic checkpointing, and partial TV retry queue.
 - Pytest suite configured with 105 automated unit and integration tests passing in `ml/tests/` (including disposable PostgreSQL integration tests and 57 tests for candidate validation, diversity quotas, execution safeguards, checkpoints, and partial TV recovery).
 
-**Planned ML Responsibilities (Phase 5+):**
+**Implemented Benchmark Outcome:** Stage 5.0.4 evaluated MiniLM and MPNet across 50 probes; TD-08 accepted MPNet. Nemotron was excluded by owner decision.
 
-- Candidate Embedding Model Benchmark Execution (Stage 5.0): evaluate MiniLM, MPNet, and Nemotron across the 50 probes to select the model and resolve TD-08.
+**Planned Production ML Responsibilities (Phase 5+):**
+
 - Generate semantic embeddings for catalogue items using Sentence Transformers.
 - Compute cosine similarity and precompute nearest-neighbour relationships.
 - Run HDBSCAN clustering on high-dimensional embedding space.
@@ -514,7 +517,7 @@ CineSphere is a single-user personal application. The architectural choices belo
   2. _Extension & Migration Management:_ Handled via Prisma migrations (`CREATE EXTENSION IF NOT EXISTS vector;` executed in migration SQL).
   3. _Vector Operations:_ pgvector cosine similarity operators (`<=>`) are executed via parameterized `prisma.$queryRaw` queries strictly inside `apps/api/src/database/vector.repository.ts`.
   4. _Anti-Scatter Rule:_ Raw SQL is never permitted inside NestJS controllers or general domain services. All vector operations must route through `VectorRepository`.
-  5. _TD-08 Dependency Handling:_ Vector column dimensions (384 vs 768) were deferred in Phase 1 and resolved in Stage 5.0.4 (`all-mpnet-base-v2`, `N = 768`). The `media_embeddings` column (`vector(768)`), `embedding_coordination`, `job_leases`, and partial HNSW index will be migrated in Stage 5.1.
+  5. _TD-08 Dependency Handling:_ Vector dimensions were resolved in Stage 5.0.4 (`all-mpnet-base-v2`, `N = 768`). Stage 5.1 M1-A migrated `media_embeddings` (`vector(768)`), `embedding_coordination`, `job_leases`, and the partial HNSW index; production vector generation remains pending.
 
 ---
 

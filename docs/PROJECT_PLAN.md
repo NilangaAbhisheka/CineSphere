@@ -1,8 +1,8 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 4 Complete; Stage 5.0.4 Benchmark & TD-08 (`all-mpnet-base-v2`, 768d) Complete; Pre-Stage 5.1 Observability Foundation (`OBS-1`–`OBS-4`) Implemented; Stage 5.1 Production Recommendation Engine Not Started<br>
-**Last Updated:** 2026-11-27<br>
-**Version:** 2.2
+**Status:** Phase 4 Complete; Stage 5.0.4 and the observability foundation complete; Stage 5.1 M1-A/M1-B implemented, M1-C/M1-D and M2–M6 pending; Stage 5.2 deferred<br>
+**Last Updated:** 2026-11-30<br>
+**Version:** 2.3
 
 ---
 
@@ -277,7 +277,7 @@ The following are explicitly outside the scope of this project and should not be
 | 4     | Statistics and Import/Export     | Statistics API and live UI (4.1–4.3 ✓), JSON/CSV data import (4.4 ✓), JSON/CSV data export (4.5 ✓)       | **Complete** |
 | 5.0   | Stage 5.0 Benchmark & TD-08      | Live seeding (5.0.3), two-model benchmark (5.0.4), TD-08 accepted (`all-mpnet-base-v2`, 768d)            | **Complete** |
 | 5.0.5 | Observability Foundation (Opt C) | `pipeline_runs` schema/migration, `ObservabilityModule`, `ImportService` tracking, V0.7.9 amendment      | **Complete** |
-| 5     | Recommendation Engine Foundation | Stage 5.1 embeddings (tracked), Stage 5.2 daily TMDB sync (deferred), similarity & scoring               | Planned      |
+| 5     | Recommendation Engine Foundation | Stage 5.1 M1-A/M1-B implemented; M1-C/M1-D and M2–M6 pending; Stage 5.2 daily TMDB sync deferred         | In Progress  |
 | 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Planned      |
 | 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Planned      |
 | 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Planned      |
@@ -285,6 +285,8 @@ The following are explicitly outside the scope of this project and should not be
 | 10    | Deployment and Portfolio Prep    | Anonymization, hosted deployment, portfolio documentation                                                | Planned      |
 
 > See [`tasks.md`](../tasks.md) for detailed per-phase task lists with completion status.
+
+Stage 5.1 M1-C has a completed [feasibility assessment and proposed runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). Its row-level plan and current database state remain unverified; implementation and execution are pending separate approval.
 
 ---
 
@@ -307,22 +309,22 @@ Phase 10 (Deployment) ← depends on Phase 9
 
 ## 9. Milestones and Deliverables
 
-| Milestone | Description                                                          | Phase | Status       |
-| --------- | -------------------------------------------------------------------- | ----- | ------------ |
-| M1        | Documentation initialization complete                                | 1     | **Complete** |
-| M2        | Local development environment running end-to-end                     | 1     | **Complete** |
-| M3        | TMDB search and catalogue browsing working                           | 2     | **Complete** |
-| M4        | Library tracking working for movies and TV                           | 3     | **Complete** |
-| M4.5      | Personal viewing statistics and data import/export live              | 4     | **Complete** |
-| M5.0      | Candidate embedding model benchmark pipeline & TD-08                 | 5     | **Complete** |
-| M5.0.5    | Observability Foundation (Option C, OBS-1–OBS-4)                     | 5     | **Complete** |
-| M5.1      | Stage 5.1 embedding pipeline (`all-mpnet-base-v2`, 768d, V0.7.9)     | 5     | Planned      |
-| M5.2      | Daily TMDB new-release discovery (`CatalogueSyncService`)            | 5     | Deferred     |
-| M5.3–5.4  | Similarity precomputation, scoring & Data Quality checks             | 5     | Planned      |
-| M5.5      | Power BI operational dashboards (Import mode over `reporting` views) | Obs   | Planned      |
-| M6        | Movie Universe renders with real embedding data                      | 8     | Planned      |
-| M7        | Full test suite passing                                              | 9     | In Progress  |
-| M8        | Hosted portfolio deployment live                                     | 10    | Planned      |
+| Milestone | Description                                                          | Phase | Status                           |
+| --------- | -------------------------------------------------------------------- | ----- | -------------------------------- |
+| M1        | Documentation initialization complete                                | 1     | **Complete**                     |
+| M2        | Local development environment running end-to-end                     | 1     | **Complete**                     |
+| M3        | TMDB search and catalogue browsing working                           | 2     | **Complete**                     |
+| M4        | Library tracking working for movies and TV                           | 3     | **Complete**                     |
+| M4.5      | Personal viewing statistics and data import/export live              | 4     | **Complete**                     |
+| M5.0      | Candidate embedding model benchmark pipeline & TD-08                 | 5     | **Complete**                     |
+| M5.0.5    | Observability Foundation (Option C, OBS-1–OBS-4)                     | 5     | **Complete**                     |
+| M5.1      | Stage 5.1 embedding pipeline (`all-mpnet-base-v2`, 768d, V0.7.9)     | 5     | In Progress (M1-A/M1-B complete) |
+| M5.2      | Daily TMDB new-release discovery (`CatalogueSyncService`)            | 5     | Deferred                         |
+| M5.3–5.4  | Similarity precomputation, scoring & Data Quality checks             | 5     | Planned                          |
+| M5.5      | Power BI operational dashboards (Import mode over `reporting` views) | Obs   | Planned                          |
+| M6        | Movie Universe renders with real embedding data                      | 8     | Planned                          |
+| M7        | Full test suite passing                                              | 9     | In Progress                      |
+| M8        | Hosted portfolio deployment live                                     | 10    | Planned                          |
 
 ---
 
