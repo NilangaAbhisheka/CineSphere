@@ -132,7 +132,7 @@ cinesphere/
 │   ├── PROJECT_PLAN.md
 │   └── AI_DEVELOPMENT_GUIDE.md
 ├── tasks.md               # Central project progress tracker
-├── AGENTS.md              # Google Antigravity project instructions
+├── AGENTS.md              # Tool-neutral AI coding-agent instructions
 ├── docker-compose.yml     # Local multi-service infrastructure
 ├── .env.example           # Tracked environment variable template
 ├── .env                   # Local environment file (untracked / git-ignored)
@@ -152,9 +152,10 @@ cinesphere/
 
 CineSphere enforces production-quality engineering standards and architectural boundaries across all AI coding assistants:
 
-- **Google Antigravity:** Guided by [`AGENTS.md`](AGENTS.md) at the repository root. This is the primary, persistent instruction file detailing architectural rules, non-goals, coding conventions, and the 10-step implementation workflow.
+- **AI coding agents:** Guided by the tool-neutral [`AGENTS.md`](AGENTS.md) at the repository root. It defines architectural rules, non-goals, coding conventions, approval boundaries, and the task workflow.
 - **Cursor:** Supported via [`.cursor/rules/cinesphere.mdc`](.cursor/rules/cinesphere.mdc), providing tool-compatible instructions that mirror `AGENTS.md`.
 - **General Reference:** See [`docs/AI_DEVELOPMENT_GUIDE.md`](docs/AI_DEVELOPMENT_GUIDE.md) for full technology guidelines and testing expectations.
+- **Reusable workflows:** See [`PROMPTS.md`](PROMPTS.md) for copy-ready orientation, planning, execution, verification, review, and handoff prompts.
 
 ---
 
@@ -353,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 — Pre-Stage 5.1 Observability Foundation Complete (Stage 5.0.4 & TD-08 Accepted; Stage 5.1 Not Started)
+**Current phase:** Phase 5 — Stage 5.1 in progress (M1-A schema/provenance/integrity and M1-B read-only provenance-audit tooling implemented; M1-C/M1-D and M2–M6 pending)
 
 **What exists & is verified:**
 
@@ -402,10 +403,11 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 - **Stage 5.0.3 & 5.0.4 Complete:** Controlled live catalogue seeding (`50/50` probes, `1,408` candidate movies, `545/555` candidate TV shows), 2,000-record `catalogue_snapshot_v1.jsonl` fixture, two-model evaluation (`all-MiniLM-L6-v2` vs `all-mpnet-base-v2`), GPU profiling, and **TD-08 Accepted** (`sentence-transformers/all-mpnet-base-v2`, 768d).
 - **Pre-Stage 5.1 Observability Foundation (`OBS-1`–`OBS-4`):** Persistent `pipeline_runs` operational table (`public` schema with non-negative, temporal, and lifecycle CHECK constraints + partial active heartbeat index), `ObservabilityModule` / `PipelineTrackingService` (`clock_timestamp()`, sanitization, stale-run reconciliation), and `ImportService` (`import_json`, `import_csv`) instrumentation.
+- **Stage 5.1 M1-A/M1-B:** Catalogue provenance and metadata-revision schema, 768-dimensional embedding coordination/storage and lease foundations, cutover integrity triggers, provenance-safe catalogue ingestion, and a strictly read-only evidence-validated provenance audit CLI. The owner-supplied audit execution reported 1,999 verified TMDB rows, 1 verified synthetic row, and 3,635 unresolved `UNKNOWN` rows with no database modification.
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Stage 5.1 production embedding infrastructure and recommendation engine foundation (not started)
+- Stage 5.1 M1-C controlled provenance backfill, M1-D eligibility verification, M2–M5 production embedding generation/runtime orchestration, and M6 completion verification
 - Stage 5.2 daily TMDB new-release discovery and `CatalogueSyncService` (deferred from pre-Stage 5.1)
 - Stages 5.3–5.4 similarity precomputation, data-quality checks, and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile
