@@ -16,6 +16,7 @@ Do not introduce multi-tenant SaaS, registration, billing, subscriptions, or soc
 - Stage 5.0.4 and TD-08 are complete. The accepted embedding model is `sentence-transformers/all-mpnet-base-v2`, revision `9a3225965996d404b775526de6dbfe85d3368642`, 768 dimensions, `max_seq_length=384`, right truncation, and L2 normalization.
 - The pre-Stage 5.1 observability foundation is complete.
 - Stage 5.1 M1-A (schema/provenance/integrity foundation) and M1-B (read-only provenance audit tooling) are implemented. M1-C, M1-D, and M2–M6 remain pending. Stage 5.2 is deferred.
+- M1-D taxonomy rename correction is verified on disposable PostgreSQL (2026-12-05): migration `20261204090000_m1d_taxonomy_rename_integrity` adds coordination, revision/staleness propagation and relationship-move fencing. Development deployment is NOT APPLIED; generation is NOT AUTHORIZED / NOT RUN. Actual taxonomy renames require READ COMMITTED (READ UNCOMMITTED is equivalent); higher-isolation attempts fail closed. Multi-rename deadlocks require whole-transaction retry. Remaining generation/orchestration verification is pending; see `docs/PROJECT_PLAN.md`.
 - Do not infer completion from a proposal. Confirm status in `tasks.md`, the implementation, tests, and Git history.
 
 ## Approved Stack and Ownership

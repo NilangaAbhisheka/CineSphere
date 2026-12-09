@@ -8,6 +8,8 @@
 
 The implemented test-only M1-C administrative workflow and its transaction, concurrency, and recovery limits are documented in the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). It is not an application runtime path.
 
+The M1-D taxonomy correction (`20261204090000_m1d_taxonomy_rename_integrity`) is verified on disposable PostgreSQL only. Taxonomy name writers acquire the existing coordination lock, fence concurrent relationship changes, then increment affected movie/TV revisions; existing triggers mark ACTIVE/STAGED embeddings stale without replacing vectors. The per-rename order is coordination → taxonomy → sorted movies → sorted TV → embeddings. Actual renames require READ COMMITTED visibility (READ UNCOMMITTED is equivalent); higher-isolation attempts fail closed, and transaction-level deadlock retries remain the caller’s responsibility. Development deployment and full generation rehearsal remain pending.
+
 ---
 
 ## 1. Architectural Overview

@@ -551,6 +551,12 @@ This operational receipt has primary key `(run_id UUID, chunk_id INTEGER)`, plus
 
 ### 3.16 MediaEmbedding, EmbeddingCoordination & JobLeases [M1-A Implemented — Stage 5.1]
 
+**M1-D corrective migration — verified on disposable databases, not deployed to development (2026-12-05):** `20261204090000_m1d_taxonomy_rename_integrity` (SHA-256 `ef1db4858d7130b942002c7b416cafba44c1fa074b4f57a27e9c739e36ac2296`) adds two functions and eight triggers. Genre/keyword name changes previously bypassed the scalar/junction revision paths. `trg_fn_bump_taxonomy_media_revision` now handles actual row-level `OLD.name IS DISTINCT FROM NEW.name` changes, locks the taxonomy row FOR UPDATE, discovers linked movies/TV after any wait, locks all affected parents in UUID order, and increments each revision once per rename. Existing scalar revision and ACTIVE/STAGED staleness triggers remain unchanged; vectors and HISTORICAL rows are retained. Separate taxonomy renames each increment; a taxonomy primary-key cascade retains its existing additional junction increment.
+
+`trg_fn_lock_taxonomy_for_media_move` acquires taxonomy FOR KEY SHARE before a junction changes its media key B. This covers PostgreSQL's skipped FK recheck when taxonomy key A is unchanged. Both taxonomy tables reuse the existing BEFORE-statement coordination lock. No-op names, unreferenced renames and unrelated self-updates do not invalidate media. Actual renames at REPEATABLE READ/SERIALIZABLE fail closed; READ COMMITTED and PostgreSQL's equivalent READ UNCOMMITTED are supported. Per-rename deterministic locking does not eliminate every multi-statement deadlock: PostgreSQL atomically aborts a participant and callers must retry the whole transaction.
+
+Thirty-four PostgreSQL tests passed on both a full-data restore and a fresh migration chain, including observed lock waits, relationship insertion/move races, rollback and forced deadlock/retry. Full-data post-test hashes match the post-migration baseline. Development still has twelve migrations and zero embeddings; neither deployment nor actual generation is authorized by this verification.
+
 **Purpose:** Stores 768-dimensional semantic embedding vectors (`sentence-transformers/all-mpnet-base-v2`, rev `9a3225965996d404b775526de6dbfe85d3368642`) separately from `movies` and `tv_shows` so Prisma manages standard relational tables while `VectorRepository` executes parameterized `pgvector` SQL (`V0.7.8` + `V0.7.9`).
 
 **`media_embeddings` (Planned Stage 5.1):**
