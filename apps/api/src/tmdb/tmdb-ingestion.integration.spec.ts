@@ -1,4 +1,5 @@
 import { CatalogueRepository } from './catalogue.repository.js';
+import { CatalogueSyncRepository, SyncLease } from './catalogue-sync.repository.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { MappedMovieData, MappedSeasonData, MappedTvShowData, TmdbMapper } from './tmdb.mapper.js';
 
@@ -22,6 +23,19 @@ describe('TMDB Ingestion Integration Tests', () => {
   }
 
   describe('incremental catalogue sync', () => {
+    let lease: SyncLease;
+    let leases: CatalogueSyncRepository;
+    beforeAll(async () => {
+      const [target] = await prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
+      expect(target.db).toBe('cinesphere_test');
+      leases = new CatalogueSyncRepository(prisma);
+      const acquired = await leases.acquire();
+      if (!acquired) throw new Error('Test lease unavailable');
+      lease = acquired;
+    });
+    afterAll(async () => {
+      if (lease) await leases.release(lease);
+    });
     it.each(['movie', 'tv'] as const)(
       'serializes overlapping %s inserts and invalidates only semantic changes',
       async (media) => {
@@ -43,8 +57,8 @@ describe('TMDB Ingestion Integration Tests', () => {
             ? TmdbMapper.mapMovie({ ...base, title: 'Film', release_date: '2020-01-01' })
             : TmdbMapper.mapTvShow({ ...base, name: 'Show', first_air_date: '2020-01-01' });
         const [a, b] = await Promise.all([
-          catalogueRepo.syncHeader(data),
-          catalogueRepo.syncHeader(data),
+          catalogueRepo.syncHeader(data, lease),
+          catalogueRepo.syncHeader(data, lease),
         ]);
         const where = { id: a.id };
         const read = async () =>
@@ -70,10 +84,10 @@ describe('TMDB Ingestion Integration Tests', () => {
             ${vector}::vector,'sentence-transformers/all-mpnet-base-v2','9a3225965996d404b775526de6dbfe85d3368642',
             768,repeat('a',64),${initial.metadataRevision},'ACTIVE','COMPLETED',clock_timestamp())`;
           const reordered = { ...data, genres: [...data.genres].reverse() };
-          expect((await catalogueRepo.syncHeader(reordered)).outcome).toBe('unchanged');
+          expect((await catalogueRepo.syncHeader(reordered, lease)).outcome).toBe('unchanged');
           expect(await read()).toEqual(initial);
           const refresh = { ...data, popularity: 8 };
-          expect((await catalogueRepo.syncHeader(refresh)).outcome).toBe('updated');
+          expect((await catalogueRepo.syncHeader(refresh, lease)).outcome).toBe('updated');
           expect(await read()).toMatchObject({
             popularity: 8,
             metadataRevision: initial.metadataRevision,
@@ -81,10 +95,10 @@ describe('TMDB Ingestion Integration Tests', () => {
           expect(await stale()).toBe(false);
           const changed =
             media === 'movie' ? { ...refresh, overview: 'Revised' } : { ...refresh, genres: [] };
-          expect((await catalogueRepo.syncHeader(changed)).outcome).toBe('updated');
+          expect((await catalogueRepo.syncHeader(changed, lease)).outcome).toBe('updated');
           expect((await read()).metadataRevision).toBeGreaterThan(initial.metadataRevision);
           expect(await stale()).toBe(true);
-          expect((await catalogueRepo.syncHeader(changed)).outcome).toBe('unchanged');
+          expect((await catalogueRepo.syncHeader(changed, lease)).outcome).toBe('unchanged');
         } finally {
           if (media === 'movie') await prisma.movie.delete({ where });
           else await prisma.tvShow.delete({ where });
@@ -108,7 +122,7 @@ describe('TMDB Ingestion Integration Tests', () => {
             TmdbMapper.mapMovie({ id: tmdbId, title: 'Other', genres }),
             TmdbMapper.mapTvShow({ id: tmdbId, name: 'Other', genres }),
           ]) {
-            expect((await catalogueRepo.syncHeader(payload)).outcome).toBe('protected');
+            expect((await catalogueRepo.syncHeader(payload, lease)).outcome).toBe('protected');
           }
           expect(await prisma.movie.findUnique({ where: { tmdbId } })).toEqual(movie);
           expect(await prisma.tvShow.findUnique({ where: { tmdbId } })).toEqual(show);

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { Injectable, Logger } from '@nestjs/common';
 import { CatalogueProvenance, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
+import { renewSyncLease, SyncLease } from './catalogue-sync.repository.js';
 import {
   MappedGenre,
   MappedKeyword,
@@ -118,14 +119,19 @@ export class CatalogueRepository {
     return { id, syncedAt };
   }
 
-  public async syncHeader(data: MappedMovieData | MappedTvShowData): Promise<CatalogueSyncResult> {
-    return this.persistHeader(data, 'discovery', new Date());
+  public async syncHeader(
+    data: MappedMovieData | MappedTvShowData,
+    lease: SyncLease,
+  ): Promise<CatalogueSyncResult> {
+    if (!lease) throw new Error('CATALOGUE_LEASE_REQUIRED');
+    return this.persistHeader(data, 'discovery', new Date(), lease);
   }
 
   private async persistHeader(
     data: MappedMovieData | MappedTvShowData,
     mode: 'manual' | 'discovery',
     syncedAt: Date,
+    lease?: SyncLease,
   ): Promise<CatalogueSyncResult> {
     const { tmdbId, genres, keywords, cast, ...header } = data;
     const movie = 'title' in header;
@@ -137,6 +143,7 @@ export class CatalogueRepository {
 
     return this.prisma.$transaction(
       async (tx) => {
+        if (lease) await renewSyncLease(tx, lease);
         // Serialize even the first insert, when there is no parent row to lock yet.
         const namespace = movie ? 0x43534d : 0x435354;
         await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(${namespace}::int, ${tmdbId}::int)`;

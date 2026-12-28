@@ -1,0 +1,185 @@
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../database/prisma.service.js';
+import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
+import { CatalogueRepository } from './catalogue.repository.js';
+import { CatalogueSyncRepository, SyncLease } from './catalogue-sync.repository.js';
+import { CatalogueSyncService } from './catalogue-sync.service.js';
+import { TmdbHttpClient } from './tmdb-http.client.js';
+import { TmdbService } from './tmdb.service.js';
+
+describe('CatalogueSyncService with PostgreSQL', () => {
+  const url = process.env.CINESPHERE_E2E_DATABASE_URL || process.env.DATABASE_URL;
+  if (!url || new URL(url).pathname !== '/cinesphere_test')
+    throw new Error('Requires cinesphere_test');
+  const db = new PrismaService();
+  const repository = new CatalogueSyncRepository(db);
+  const tracking = new PipelineTrackingService(db);
+  const http = new TmdbHttpClient(new ConfigService({ TMDB_READ_ACCESS_TOKEN: 'fixture' }));
+  const tmdb = new TmdbService(http, new CatalogueRepository(db));
+  const sync = new CatalogueSyncService(http, tmdb, repository, tracking);
+  const key = 'sync_catalogue_pending_v1';
+  const id = 930000000 + Math.floor(Math.random() * 1000000);
+  const ids = [id, id + 1];
+  const runIds: string[] = [];
+  const readRun = (runId: string) => db.pipelineRun.findUniqueOrThrow({ where: { id: runId } });
+  const page = (...items: number[]) => ({
+    page: 1,
+    total_pages: 1,
+    total_results: items.length,
+    results: items.map((id) => ({ id })),
+  });
+  const detail = (id: number) => ({
+    id,
+    title: 'Movie',
+    name: 'Show',
+    overview: 'Overview',
+    genres: [],
+    credits: { id, cast: [] },
+    aggregate_credits: { id, cast: [] },
+    keywords: { id, keywords: [], results: [] },
+  });
+  let get: jest.SpiedFunction<TmdbHttpClient['get']>;
+  let safe = false;
+
+  beforeAll(async () => {
+    const [target] = await db.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
+    expect(target.db).toBe('cinesphere_test');
+    expect(await db.systemConfig.findUnique({ where: { key } })).toBeNull();
+    expect(await db.jobLease.findUnique({ where: { leaseName: 'sync_catalogue' } })).toMatchObject({
+      status: 'AVAILABLE',
+    });
+    expect(await db.movie.count({ where: { tmdbId: { in: ids } } })).toBe(0);
+    expect(await db.tvShow.count({ where: { tmdbId: { in: ids } } })).toBe(0);
+    safe = true;
+  });
+  beforeEach(() => {
+    get = jest.spyOn(http, 'get').mockResolvedValue(page());
+    const start = tracking.startRun.bind(tracking);
+    jest.spyOn(tracking, 'startRun').mockImplementation(async (input) => {
+      const runId = await start(input);
+      if (runId) runIds.push(runId);
+      return runId;
+    });
+  });
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    if (!safe) return;
+    await db.movie.deleteMany({ where: { tmdbId: { in: ids } } });
+    await db.tvShow.deleteMany({ where: { tmdbId: { in: ids } } });
+    await db.systemConfig.deleteMany({ where: { key } });
+    await db.pipelineRun.deleteMany({ where: { id: { in: runIds.splice(0) } } });
+  });
+  afterAll(async () => db.$disconnect());
+
+  it('refuses overlap, deduplicates across feeds and reports inserts, updates and skips', async () => {
+    let title = 'Original';
+    get.mockImplementation(async (path) => {
+      if (path === '/trending/movie/day')
+        expect(await sync.run('MANUAL')).toEqual({ status: 'BUSY' });
+      if (path === `/movie/${id}`) return { ...detail(id), title };
+      if (path === `/tv/${id}`) return detail(id);
+      return page(id);
+    });
+    const first = await sync.run('SCHEDULED');
+    expect(first).toMatchObject({
+      status: 'SUCCEEDED',
+      counters: { recordsInserted: 2, recordsRead: 2 },
+    });
+    expect(runIds).toHaveLength(1);
+    expect(await readRun(runIds[0])).toMatchObject({
+      pipelineName: 'sync_catalogue',
+      triggerType: 'SCHEDULED',
+      status: 'SUCCEEDED',
+      recordsInserted: 2,
+      metadata: { pagesProcessed: 4, duplicateCount: 2 },
+      completedAt: expect.any(Date),
+    });
+    title = 'Changed';
+    expect(await sync.run('MANUAL')).toMatchObject({
+      status: 'SUCCEEDED',
+      counters: { recordsUpdated: 1, recordsSkipped: 1 },
+    });
+    expect(await readRun(runIds[1])).toMatchObject({ metadata: { unchangedCount: 1 } });
+  });
+
+  it('retains successes and retries failed IDs even after they leave the feed', async () => {
+    get.mockImplementation(async (path) => {
+      if (path === '/trending/movie/day') return page(...ids);
+      if (path === `/movie/${id}`) throw new Error('private details');
+      if (path === `/movie/${id + 1}`) return detail(id + 1);
+      if (path === '/tv/popular') throw new Error('private page failure');
+      return page();
+    });
+    const result = await sync.run('MANUAL');
+    expect(result).toMatchObject({
+      status: 'PARTIAL_SUCCESS',
+      counters: { recordsRead: 2, recordsInserted: 1, recordsRejected: 1 },
+      failedPages: [{ media: 'tv', feed: 'popular', page: 1, reason: 'request' }],
+      failedCandidates: [{ media: 'movie', tmdbId: id }],
+    });
+    expect(await readRun(runIds[0])).toMatchObject({
+      status: 'PARTIAL_SUCCESS',
+      metadata: { pagesFailed: 1, unresolvedCount: 1 },
+    });
+    expect(await repository.pending()).toEqual([{ media: 'movie', tmdbId: id }]);
+    get.mockImplementation(async (path) => (path === `/movie/${id}` ? detail(id) : page()));
+    expect(await sync.run('SCHEDULED')).toMatchObject({
+      status: 'SUCCEEDED',
+      counters: { recordsRead: 1, recordsInserted: 1 },
+    });
+    expect(await repository.pending()).toEqual([]);
+    expect(await readRun(runIds[1])).toMatchObject({ metadata: { retryCount: 1 } });
+  });
+
+  it('retains the checkpoint if terminal telemetry fails and replays committed titles as unchanged', async () => {
+    get.mockImplementation(async (path) => {
+      if (path === '/trending/movie/day') return page(id);
+      return path === `/movie/${id}` ? detail(id) : page();
+    });
+    jest.spyOn(tracking, 'completeRun').mockRejectedValueOnce(new Error('terminal failure'));
+    await expect(sync.run('MANUAL')).rejects.toThrow('CATALOGUE_SYNC_ABORTED');
+    expect(await repository.pending()).toEqual([{ media: 'movie', tmdbId: id }]);
+    expect(await readRun(runIds[0])).toMatchObject({ status: 'FAILED', recordsInserted: 1 });
+    expect(await sync.run('MANUAL')).toMatchObject({
+      status: 'SUCCEEDED',
+      counters: { recordsSkipped: 1, recordsInserted: 0 },
+    });
+    expect(await repository.pending()).toEqual([]);
+  });
+
+  it('never reports a failed sweep as an empty success', async () => {
+    get.mockRejectedValue(new Error('private failure'));
+    expect(await sync.run('MANUAL')).toMatchObject({ status: 'FAILED' });
+    const row = await readRun(runIds[0]);
+    expect(row).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'CATALOGUE_SYNC_FAILED',
+      metadata: { pagesFailed: 4 },
+    });
+    expect(JSON.stringify(row)).not.toContain('private');
+  });
+
+  it('fences a stale worker inside persistence and preserves the replacement lease and checkpoint', async () => {
+    let replacement: SyncLease | null = null;
+    get.mockImplementation(async (path) => {
+      if (path === '/trending/movie/day') return page(id);
+      if (path !== `/movie/${id}`) return page();
+      await db.jobLease.update({
+        where: { leaseName: 'sync_catalogue' },
+        data: { expiresAt: new Date(0) },
+      });
+      replacement = await repository.acquire();
+      return detail(id);
+    });
+    try {
+      await expect(sync.run('MANUAL')).rejects.toThrow('CATALOGUE_SYNC_ABORTED');
+      expect(await db.movie.findUnique({ where: { tmdbId: id } })).toBeNull();
+      expect(await readRun(runIds[0])).toMatchObject({ status: 'FAILED' });
+      expect(await repository.pending()).toEqual([{ media: 'movie', tmdbId: id }]);
+      expect(replacement).not.toBeNull();
+      await repository.renew(replacement!);
+    } finally {
+      if (replacement) await repository.release(replacement);
+    }
+  });
+});

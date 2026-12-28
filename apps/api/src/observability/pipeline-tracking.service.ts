@@ -60,6 +60,10 @@ const NUMERIC_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
   'batchesSucceeded',
   'batchesFailed',
   'pagesProcessed',
+  'pagesFailed',
+  'duplicateCount',
+  'protectedCount',
+  'unchangedCount',
   'partialTvCount',
   'fencingToken',
   'chunkCount',
@@ -295,7 +299,11 @@ export class PipelineTrackingService {
     }
   }
 
-  public async failRun(runId: string | null, input: FailRunInput): Promise<void> {
+  public async failRun(
+    runId: string | null,
+    input: FailRunInput,
+    transaction?: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  ): Promise<void> {
     if (!runId || !isUUID(runId, '4')) {
       if (runId !== null) {
         this.logger.warn('Ignored failRun call with invalid runId UUID.');
@@ -310,7 +318,7 @@ export class PipelineTrackingService {
     const metadataJson = sanitizedMeta ? JSON.stringify(sanitizedMeta) : null;
 
     try {
-      const affected = await this.prisma.$executeRaw`
+      const affected = await (transaction ?? this.prisma).$executeRaw`
         UPDATE "pipeline_runs"
         SET
           "status" = 'FAILED'::"PipelineRunStatus",
@@ -333,6 +341,7 @@ export class PipelineTrackingService {
           AND "status" = 'RUNNING'::"PipelineRunStatus"
       `;
 
+      if (transaction && affected !== 1) throw new Error('TELEMETRY_TERMINAL_MISMATCH');
       if (affected === 0) {
         this.logger.warn(
           `Skipped failRun for run ${runId}: record not found or already finalized.`,
@@ -342,6 +351,7 @@ export class PipelineTrackingService {
       this.logger.error(
         `Failed to record failure for pipeline run ${runId}: ${this.describeSafeInternalError(error)}`,
       );
+      if (transaction) throw new Error('TELEMETRY_TERMINAL_MISMATCH');
     }
   }
 

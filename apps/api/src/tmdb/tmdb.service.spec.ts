@@ -33,6 +33,7 @@ describe('TmdbService', () => {
   });
 
   describe('syncCandidate', () => {
+    const lease = { owner: 'test-owner', token: 1n };
     it.each(['movie', 'tv'] as const)(
       'refreshes a %s header without manual ingestion or season requests',
       async (media) => {
@@ -54,7 +55,7 @@ describe('TmdbService', () => {
               },
         );
         catalogueRepo.syncHeader.mockResolvedValue({ id: 'existing', outcome: 'unchanged' });
-        expect(await service.syncCandidate(media, 23)).toEqual({
+        expect(await service.syncCandidate(media, 23, lease)).toEqual({
           id: 'existing',
           outcome: 'unchanged',
         });
@@ -68,6 +69,7 @@ describe('TmdbService', () => {
             tmdbId: 23,
             cast: [{ tmdbId: 42, name: 'Actor' }],
           }),
+          lease,
         );
         expect(catalogueRepo.saveMovie).not.toHaveBeenCalled();
         expect(catalogueRepo.saveTvShowHeader).not.toHaveBeenCalled();
@@ -88,7 +90,9 @@ describe('TmdbService', () => {
         .mockResolvedValueOnce({ ...base, id: 23, credits: undefined })
         .mockResolvedValueOnce({ ...base, id: 23, name: 'Show', keywords: { results: [] } });
       for (const media of ['movie', 'movie', 'tv'] as const) {
-        await expect(service.syncCandidate(media, 23)).rejects.toThrow('Incomplete or mismatched');
+        await expect(service.syncCandidate(media, 23, lease)).rejects.toThrow(
+          'Incomplete or mismatched',
+        );
       }
       expect(catalogueRepo.syncHeader).not.toHaveBeenCalled();
     });

@@ -1,9 +1,11 @@
 export const PIPELINE_NAMES = {
+  CATALOGUE_SYNC: 'sync_catalogue',
   IMPORT_JSON: 'import_json',
   IMPORT_CSV: 'import_csv',
 } as const;
 
 export const PIPELINE_ERROR_CODES = {
+  CATALOGUE_SYNC_FAILED: 'CATALOGUE_SYNC_FAILED',
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   MALFORMED_JSON: 'MALFORMED_JSON',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
@@ -41,6 +43,10 @@ export const ALLOWED_METADATA_KEYS = [
   'batchesSucceeded',
   'batchesFailed',
   'pagesProcessed',
+  'pagesFailed',
+  'duplicateCount',
+  'protectedCount',
+  'unchangedCount',
   'partialTvCount',
   'leaseName',
   'fencingToken',
@@ -55,6 +61,8 @@ export const ALLOWED_METADATA_KEYS = [
 ] as const;
 
 export const SAFE_ERROR_SUMMARIES: Readonly<Record<string, string>> = {
+  [PIPELINE_ERROR_CODES.CATALOGUE_SYNC_FAILED]:
+    'Catalogue sync did not complete. Previously committed titles are preserved.',
   [PIPELINE_ERROR_CODES.PAYLOAD_TOO_LARGE]:
     'Import payload exceeded the maximum allowed file size.',
   [PIPELINE_ERROR_CODES.MALFORMED_JSON]: 'Import payload contained malformed JSON syntax.',

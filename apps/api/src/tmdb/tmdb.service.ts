@@ -8,6 +8,7 @@ import {
 } from '@cinesphere/shared';
 import { TmdbHttpClient } from './tmdb-http.client.js';
 import { feedPath } from './catalogue-discovery.js';
+import type { SyncLease } from './catalogue-sync.repository.js';
 import { TmdbMapper } from './tmdb.mapper.js';
 import { CatalogueRepository, CatalogueSyncResult } from './catalogue.repository.js';
 import {
@@ -39,7 +40,11 @@ export class TmdbService {
   }
 
   // A missing appended response must not erase existing relationships.
-  public async syncCandidate(media: 'movie' | 'tv', tmdbId: number): Promise<CatalogueSyncResult> {
+  public async syncCandidate(
+    media: 'movie' | 'tv',
+    tmdbId: number,
+    lease: SyncLease,
+  ): Promise<CatalogueSyncResult> {
     if (media === 'movie') {
       const raw = await this.movieDetails(tmdbId);
       if (
@@ -52,7 +57,7 @@ export class TmdbService {
       ) {
         throw new Error('Incomplete or mismatched TMDB movie response');
       }
-      return this.catalogueRepo.syncHeader(TmdbMapper.mapMovie(raw));
+      return this.catalogueRepo.syncHeader(TmdbMapper.mapMovie(raw), lease);
     }
     const raw = await this.tvDetails(tmdbId);
     if (
@@ -65,7 +70,7 @@ export class TmdbService {
     ) {
       throw new Error('Incomplete or mismatched TMDB TV response');
     }
-    return this.catalogueRepo.syncHeader(TmdbMapper.mapTvShow(raw));
+    return this.catalogueRepo.syncHeader(TmdbMapper.mapTvShow(raw), lease);
   }
 
   public async ingestMovie(tmdbId: number): Promise<IngestMovieResult> {

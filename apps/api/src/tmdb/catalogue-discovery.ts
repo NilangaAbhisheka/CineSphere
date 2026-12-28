@@ -8,8 +8,13 @@ export function feedPath(media: Media, feed: Feed, window: 'day' | 'week' = 'day
   return feed === 'trending' ? `/trending/${media}/${window}` : `/${media}/popular`;
 }
 
+export interface CatalogueCandidate {
+  media: Media;
+  tmdbId: number;
+}
+
 export interface CatalogueDiscovery {
-  candidates: { media: Media; tmdbId: number }[];
+  candidates: CatalogueCandidate[];
   pagesRead: number;
   duplicates: number;
   invalidRecords: number;
@@ -21,6 +26,7 @@ export interface CatalogueDiscovery {
 export async function discoverCatalogueCandidates(
   client: TmdbHttpClient,
   pagesPerFeed: number,
+  beforePage?: () => Promise<void>,
 ): Promise<CatalogueDiscovery> {
   if (!Number.isSafeInteger(pagesPerFeed) || pagesPerFeed < 1 || pagesPerFeed > 500) {
     throw new RangeError('pagesPerFeed must be an integer from 1 to 500');
@@ -36,6 +42,7 @@ export async function discoverCatalogueCandidates(
     for (const feed of ['trending', 'popular'] as const) {
       let lastPage = pagesPerFeed;
       for (let page = 1; page <= lastPage; page++) {
+        await beforePage?.();
         let raw: RawTmdbSearchResponse<{ id: number; media_type?: string }>;
         try {
           raw = await client.get(feedPath(media, feed), { page });
