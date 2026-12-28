@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Injectable, Logger } from '@nestjs/common';
 import { CatalogueProvenance, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
@@ -9,6 +10,28 @@ import {
   MappedSeasonData,
   MappedTvShowData,
 } from './tmdb.mapper.js';
+
+export interface CatalogueSyncResult {
+  id: string;
+  outcome: 'inserted' | 'updated' | 'unchanged' | 'protected';
+}
+
+const namedSelection = { select: { tmdbId: true, name: true } } as const;
+
+function bySourceId(rows: MappedGenre[]): Map<number, string> {
+  return new Map(rows.map((row) => [row.tmdbId, row.name]));
+}
+
+function links(items: MappedGenre[]): { tmdbId: number }[] {
+  return items.map(({ tmdbId }) => ({ tmdbId }));
+}
+
+function withoutSeasons<T extends Pick<MappedTvShowData, 'seasons'>>({
+  seasons: _seasons,
+  ...scalars
+}: T): Omit<T, 'seasons'> {
+  return scalars;
+}
 
 export interface MovieFilterOptions {
   query?: string;
@@ -80,247 +103,151 @@ export class CatalogueRepository {
   }
 
   public async saveMovie(data: MappedMovieData): Promise<{ id: string; syncedAt: Date }> {
-    return this.prisma.$transaction(
-      async (tx) => {
-        // 1. Ensure genres and keywords are upserted
-        for (const g of data.genres) {
-          await tx.genre.upsert({
-            where: { tmdbId: g.tmdbId },
-            update: { name: g.name },
-            create: { tmdbId: g.tmdbId, name: g.name },
-          });
-        }
-
-        for (const k of data.keywords) {
-          await tx.keyword.upsert({
-            where: { tmdbId: k.tmdbId },
-            update: { name: k.name },
-            create: { tmdbId: k.tmdbId, name: k.name },
-          });
-        }
-
-        const now = new Date();
-
-        // 2. Upsert movie
-        const movie = await tx.movie.upsert({
-          where: { tmdbId: data.tmdbId },
-          update: {
-            title: data.title,
-            originalTitle: data.originalTitle,
-            overview: data.overview,
-            releaseDate: data.releaseDate,
-            runtime: data.runtime,
-            originalLanguage: data.originalLanguage,
-            popularity: data.popularity,
-            voteAverage: data.voteAverage,
-            voteCount: data.voteCount,
-            posterPath: data.posterPath,
-            backdropPath: data.backdropPath,
-            adult: data.adult,
-            syncedAt: now,
-            genres: {
-              set: data.genres.map((g) => ({ tmdbId: g.tmdbId })),
-            },
-            keywords: {
-              set: data.keywords.map((k) => ({ tmdbId: k.tmdbId })),
-            },
-          },
-          create: {
-            tmdbId: data.tmdbId,
-            title: data.title,
-            originalTitle: data.originalTitle,
-            overview: data.overview,
-            releaseDate: data.releaseDate,
-            runtime: data.runtime,
-            originalLanguage: data.originalLanguage,
-            popularity: data.popularity,
-            voteAverage: data.voteAverage,
-            voteCount: data.voteCount,
-            posterPath: data.posterPath,
-            backdropPath: data.backdropPath,
-            adult: data.adult,
-            provenance: CatalogueProvenance.TMDB,
-            syncedAt: now,
-            genres: {
-              connect: data.genres.map((g) => ({ tmdbId: g.tmdbId })),
-            },
-            keywords: {
-              connect: data.keywords.map((k) => ({ tmdbId: k.tmdbId })),
-            },
-          },
-          select: { id: true, syncedAt: true },
-        });
-
-        // Upgrade legacy UNKNOWN records to TMDB without overwriting SYNTHETIC fixtures
-        await tx.movie.updateMany({
-          where: { id: movie.id, provenance: CatalogueProvenance.UNKNOWN },
-          data: { provenance: CatalogueProvenance.TMDB },
-        });
-
-        // 3. Upsert persons and sync person credits
-        const currentCredits = await tx.personCredit.findMany({
-          where: { movieId: movie.id },
-          select: { id: true, personId: true },
-        });
-        const currentCreditPersonIds = new Set(currentCredits.map((c) => c.personId));
-        const targetPersonIds = new Set<string>();
-
-        for (const p of data.cast) {
-          const personRecord = await tx.person.upsert({
-            where: { tmdbId: p.tmdbId },
-            update: { name: p.name },
-            create: { tmdbId: p.tmdbId, name: p.name },
-            select: { id: true },
-          });
-
-          targetPersonIds.add(personRecord.id);
-
-          if (!currentCreditPersonIds.has(personRecord.id)) {
-            await tx.personCredit.create({
-              data: {
-                movieId: movie.id,
-                personId: personRecord.id,
-              },
-            });
-          }
-        }
-
-        // Remove credits for cast members no longer in the updated credits list
-        for (const credit of currentCredits) {
-          if (!targetPersonIds.has(credit.personId)) {
-            await tx.personCredit.delete({
-              where: { id: credit.id },
-            });
-          }
-        }
-
-        return { id: movie.id, syncedAt: movie.syncedAt || now };
-      },
-      { maxWait: 10000, timeout: 20000 },
-    );
+    return this.ingestHeader(data);
   }
 
   public async saveTvShowHeader(data: MappedTvShowData): Promise<{ id: string; syncedAt: Date }> {
+    return this.ingestHeader(data);
+  }
+
+  private async ingestHeader(
+    data: MappedMovieData | MappedTvShowData,
+  ): Promise<{ id: string; syncedAt: Date }> {
+    const syncedAt = new Date();
+    const { id } = await this.persistHeader(data, 'manual', syncedAt);
+    return { id, syncedAt };
+  }
+
+  public async syncHeader(data: MappedMovieData | MappedTvShowData): Promise<CatalogueSyncResult> {
+    return this.persistHeader(data, 'discovery', new Date());
+  }
+
+  private async persistHeader(
+    data: MappedMovieData | MappedTvShowData,
+    mode: 'manual' | 'discovery',
+    syncedAt: Date,
+  ): Promise<CatalogueSyncResult> {
+    const { tmdbId, genres, keywords, cast, ...header } = data;
+    const movie = 'title' in header;
+    const include = {
+      genres: namedSelection,
+      keywords: namedSelection,
+      personCredits: { select: { id: true, person: namedSelection } },
+    };
+
     return this.prisma.$transaction(
       async (tx) => {
-        // 1. Ensure genres and keywords are upserted
-        for (const g of data.genres) {
+        // Serialize even the first insert, when there is no parent row to lock yet.
+        const namespace = movie ? 0x43534d : 0x435354;
+        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(${namespace}::int, ${tmdbId}::int)`;
+        const current = movie
+          ? await tx.movie.findUnique({ where: { tmdbId }, include })
+          : await tx.tvShow.findUnique({ where: { tmdbId }, include });
+        if (mode === 'discovery' && current && current.provenance !== CatalogueProvenance.TMDB) {
+          return { id: current.id, outcome: 'protected' };
+        }
+
+        const oldGenres = bySourceId(current?.genres ?? []);
+        const oldKeywords = bySourceId(current?.keywords ?? []);
+        const oldCast = bySourceId(current?.personCredits.map((c) => c.person) ?? []);
+        const changedGenres = genres.filter((g) => oldGenres.get(g.tmdbId) !== g.name);
+        const changedKeywords = keywords.filter((k) => oldKeywords.get(k.tmdbId) !== k.name);
+        const changedCast = cast.filter((p) => oldCast.get(p.tmdbId) !== p.name);
+        const castIds = new Set(cast.map((p) => p.tmdbId));
+        const removed = current?.personCredits.filter((c) => !castIds.has(c.person.tmdbId)) ?? [];
+        const setGenres =
+          genres.length !== oldGenres.size || genres.some((g) => !oldGenres.has(g.tmdbId));
+        const setKeywords =
+          keywords.length !== oldKeywords.size || keywords.some((k) => !oldKeywords.has(k.tmdbId));
+
+        // TV season details belong to the separate, explicit season ingestion flow.
+        const scalars = 'seasons' in header ? withoutSeasons(header) : header;
+        if (
+          mode === 'discovery' &&
+          current &&
+          !setGenres &&
+          !setKeywords &&
+          !changedGenres.length &&
+          !changedKeywords.length &&
+          !changedCast.length &&
+          !removed.length &&
+          Object.entries(scalars).every(([key, value]) =>
+            isDeepStrictEqual(Reflect.get(current, key), value),
+          )
+        ) {
+          return { id: current.id, outcome: 'unchanged' };
+        }
+
+        for (const g of changedGenres) {
           await tx.genre.upsert({
             where: { tmdbId: g.tmdbId },
             update: { name: g.name },
-            create: { tmdbId: g.tmdbId, name: g.name },
+            create: g,
           });
         }
-
-        for (const k of data.keywords) {
+        for (const k of changedKeywords) {
           await tx.keyword.upsert({
             where: { tmdbId: k.tmdbId },
             update: { name: k.name },
-            create: { tmdbId: k.tmdbId, name: k.name },
+            create: k,
           });
         }
 
-        const now = new Date();
-
-        // 2. Upsert TV show
-        const show = await tx.tvShow.upsert({
-          where: { tmdbId: data.tmdbId },
-          update: {
-            name: data.name,
-            originalName: data.originalName,
-            overview: data.overview,
-            firstAirDate: data.firstAirDate,
-            lastAirDate: data.lastAirDate,
-            originalLanguage: data.originalLanguage,
-            popularity: data.popularity,
-            voteAverage: data.voteAverage,
-            voteCount: data.voteCount,
-            posterPath: data.posterPath,
-            backdropPath: data.backdropPath,
-            status: data.status,
-            numberOfSeasons: data.numberOfSeasons,
-            numberOfEpisodes: data.numberOfEpisodes,
-            syncedAt: now,
-            genres: {
-              set: data.genres.map((g) => ({ tmdbId: g.tmdbId })),
-            },
-            keywords: {
-              set: data.keywords.map((k) => ({ tmdbId: k.tmdbId })),
-            },
-          },
-          create: {
-            tmdbId: data.tmdbId,
-            name: data.name,
-            originalName: data.originalName,
-            overview: data.overview,
-            firstAirDate: data.firstAirDate,
-            lastAirDate: data.lastAirDate,
-            originalLanguage: data.originalLanguage,
-            popularity: data.popularity,
-            voteAverage: data.voteAverage,
-            voteCount: data.voteCount,
-            posterPath: data.posterPath,
-            backdropPath: data.backdropPath,
-            status: data.status,
-            numberOfSeasons: data.numberOfSeasons,
-            numberOfEpisodes: data.numberOfEpisodes,
+        const fields = { ...scalars, syncedAt };
+        const select = { id: true };
+        let saved: { id: string };
+        if (current) {
+          // Check provenance again atomically in case an external writer changed it.
+          const where = { id: current.id, tmdbId, provenance: current.provenance };
+          const provenance =
+            mode === 'manual' && current.provenance === CatalogueProvenance.UNKNOWN
+              ? CatalogueProvenance.TMDB
+              : undefined;
+          const update = {
+            ...fields,
+            provenance,
+            genres: setGenres ? { set: links(genres) } : undefined,
+            keywords: setKeywords ? { set: links(keywords) } : undefined,
+          };
+          saved = movie
+            ? await tx.movie.update({ where, data: update, select })
+            : await tx.tvShow.update({ where, data: update, select });
+        } else {
+          const create = {
+            ...fields,
+            tmdbId,
             provenance: CatalogueProvenance.TMDB,
-            syncedAt: now,
-            genres: {
-              connect: data.genres.map((g) => ({ tmdbId: g.tmdbId })),
-            },
-            keywords: {
-              connect: data.keywords.map((k) => ({ tmdbId: k.tmdbId })),
-            },
-          },
-          select: { id: true, syncedAt: true },
-        });
+            genres: { connect: links(genres) },
+            keywords: { connect: links(keywords) },
+          };
+          saved =
+            'title' in create
+              ? await tx.movie.create({ data: create, select })
+              : await tx.tvShow.create({ data: create, select });
+        }
 
-        // Upgrade legacy UNKNOWN records to TMDB without overwriting SYNTHETIC fixtures
-        await tx.tvShow.updateMany({
-          where: { id: show.id, provenance: CatalogueProvenance.UNKNOWN },
-          data: { provenance: CatalogueProvenance.TMDB },
-        });
-
-        // 3. Upsert cast & sync TV credits
-        const currentCredits = await tx.personCredit.findMany({
-          where: { tvShowId: show.id },
-          select: { id: true, personId: true },
-        });
-        const currentCreditPersonIds = new Set(currentCredits.map((c) => c.personId));
-        const targetPersonIds = new Set<string>();
-
-        for (const p of data.cast) {
-          const personRecord = await tx.person.upsert({
-            where: { tmdbId: p.tmdbId },
-            update: { name: p.name },
-            create: { tmdbId: p.tmdbId, name: p.name },
-            select: { id: true },
+        for (const person of changedCast) {
+          const record = await tx.person.upsert({
+            where: { tmdbId: person.tmdbId },
+            update: { name: person.name },
+            create: person,
+            select,
           });
-
-          targetPersonIds.add(personRecord.id);
-
-          if (!currentCreditPersonIds.has(personRecord.id)) {
-            await tx.personCredit.create({
-              data: {
-                tvShowId: show.id,
-                personId: personRecord.id,
-              },
-            });
+          if (!oldCast.has(person.tmdbId)) {
+            const parent = movie ? { movieId: saved.id } : { tvShowId: saved.id };
+            await tx.personCredit.create({ data: { ...parent, personId: record.id } });
           }
         }
-
-        for (const credit of currentCredits) {
-          if (!targetPersonIds.has(credit.personId)) {
-            await tx.personCredit.delete({
-              where: { id: credit.id },
-            });
-          }
+        if (removed.length) {
+          await tx.personCredit.deleteMany({ where: { id: { in: removed.map((c) => c.id) } } });
         }
-
-        return { id: show.id, syncedAt: show.syncedAt || now };
+        return { id: saved.id, outcome: current ? 'updated' : 'inserted' };
       },
-      { maxWait: 10000, timeout: 20000 },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+      },
     );
   }
 

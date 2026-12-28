@@ -1,6 +1,6 @@
 import { CatalogueRepository } from './catalogue.repository.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { MappedMovieData, MappedSeasonData, MappedTvShowData } from './tmdb.mapper.js';
+import { MappedMovieData, MappedSeasonData, MappedTvShowData, TmdbMapper } from './tmdb.mapper.js';
 
 describe('TMDB Ingestion Integration Tests', () => {
   let prisma: PrismaService;
@@ -20,6 +20,106 @@ describe('TMDB Ingestion Integration Tests', () => {
   function nextTmdbId(): number {
     return ++counter;
   }
+
+  describe('incremental catalogue sync', () => {
+    it.each(['movie', 'tv'] as const)(
+      'serializes overlapping %s inserts and invalidates only semantic changes',
+      async (media) => {
+        const id = nextTmdbId();
+        const genres = [
+          { id: nextTmdbId(), name: 'A' },
+          { id: nextTmdbId(), name: 'B' },
+        ];
+        const actor = { id: nextTmdbId(), name: 'Test actor' };
+        const base = {
+          id,
+          genres,
+          overview: 'Initial',
+          popularity: 5,
+          credits: { id, cast: [actor] },
+        };
+        const data =
+          media === 'movie'
+            ? TmdbMapper.mapMovie({ ...base, title: 'Film', release_date: '2020-01-01' })
+            : TmdbMapper.mapTvShow({ ...base, name: 'Show', first_air_date: '2020-01-01' });
+        const [a, b] = await Promise.all([
+          catalogueRepo.syncHeader(data),
+          catalogueRepo.syncHeader(data),
+        ]);
+        const where = { id: a.id };
+        const read = async () =>
+          media === 'movie'
+            ? prisma.movie.findUniqueOrThrow({ where })
+            : prisma.tvShow.findUniqueOrThrow({ where });
+        const stale = async (): Promise<boolean> =>
+          (
+            await prisma.mediaEmbedding.findFirstOrThrow({
+              where: media === 'movie' ? { movieId: a.id } : { tvShowId: a.id },
+              select: { embeddingStale: true },
+            })
+          ).embeddingStale;
+        try {
+          expect(a.id).toBe(b.id);
+          expect([a.outcome, b.outcome].sort()).toEqual(['inserted', 'unchanged']);
+          const initial = await read();
+          expect(initial.provenance).toBe('TMDB');
+          const vector = JSON.stringify([1, ...Array(767).fill(0)]);
+          await prisma.$executeRaw`INSERT INTO media_embeddings
+          (movie_id,tv_show_id,embedding,model_name,model_version,dimensions,content_hash,metadata_revision,lifecycle_stage,status,generated_at)
+          VALUES (${media === 'movie' ? a.id : null}::uuid, ${media === 'tv' ? a.id : null}::uuid,
+            ${vector}::vector,'sentence-transformers/all-mpnet-base-v2','9a3225965996d404b775526de6dbfe85d3368642',
+            768,repeat('a',64),${initial.metadataRevision},'ACTIVE','COMPLETED',clock_timestamp())`;
+          const reordered = { ...data, genres: [...data.genres].reverse() };
+          expect((await catalogueRepo.syncHeader(reordered)).outcome).toBe('unchanged');
+          expect(await read()).toEqual(initial);
+          const refresh = { ...data, popularity: 8 };
+          expect((await catalogueRepo.syncHeader(refresh)).outcome).toBe('updated');
+          expect(await read()).toMatchObject({
+            popularity: 8,
+            metadataRevision: initial.metadataRevision,
+          });
+          expect(await stale()).toBe(false);
+          const changed =
+            media === 'movie' ? { ...refresh, overview: 'Revised' } : { ...refresh, genres: [] };
+          expect((await catalogueRepo.syncHeader(changed)).outcome).toBe('updated');
+          expect((await read()).metadataRevision).toBeGreaterThan(initial.metadataRevision);
+          expect(await stale()).toBe(true);
+          expect((await catalogueRepo.syncHeader(changed)).outcome).toBe('unchanged');
+        } finally {
+          if (media === 'movie') await prisma.movie.delete({ where });
+          else await prisma.tvShow.delete({ where });
+          await prisma.person.delete({ where: { tmdbId: actor.id } });
+          await prisma.genre.deleteMany({ where: { tmdbId: { in: genres.map((g) => g.id) } } });
+        }
+      },
+    );
+
+    it.each(['UNKNOWN', 'SYNTHETIC'] as const)(
+      'protects %s rows and skips relationship writes',
+      async (provenance) => {
+        const tmdbId = nextTmdbId();
+        const movie = await prisma.movie.create({
+          data: { tmdbId, title: 'Original', provenance },
+        });
+        const show = await prisma.tvShow.create({ data: { tmdbId, name: 'Original', provenance } });
+        const genres = [{ id: nextTmdbId(), name: 'Should not persist' }];
+        try {
+          for (const payload of [
+            TmdbMapper.mapMovie({ id: tmdbId, title: 'Other', genres }),
+            TmdbMapper.mapTvShow({ id: tmdbId, name: 'Other', genres }),
+          ]) {
+            expect((await catalogueRepo.syncHeader(payload)).outcome).toBe('protected');
+          }
+          expect(await prisma.movie.findUnique({ where: { tmdbId } })).toEqual(movie);
+          expect(await prisma.tvShow.findUnique({ where: { tmdbId } })).toEqual(show);
+          expect(await prisma.genre.findUnique({ where: { tmdbId: genres[0].id } })).toBeNull();
+        } finally {
+          await prisma.movie.delete({ where: { id: movie.id } });
+          await prisma.tvShow.delete({ where: { id: show.id } });
+        }
+      },
+    );
+  });
 
   describe('Movie Ingestion & Idempotency', () => {
     it('persists a movie with genres, keywords, and cast credits', async () => {

@@ -9,7 +9,7 @@ import {
 import { TmdbHttpClient } from './tmdb-http.client.js';
 import { feedPath } from './catalogue-discovery.js';
 import { TmdbMapper } from './tmdb.mapper.js';
-import { CatalogueRepository } from './catalogue.repository.js';
+import { CatalogueRepository, CatalogueSyncResult } from './catalogue.repository.js';
 import {
   RawTmdbSearchResponse,
   TmdbMovieDetailsResponse,
@@ -26,14 +26,54 @@ export class TmdbService {
     private readonly catalogueRepo: CatalogueRepository,
   ) {}
 
+  private movieDetails(tmdbId: number): Promise<TmdbMovieDetailsResponse> {
+    return this.httpClient.get<TmdbMovieDetailsResponse>(`/movie/${tmdbId}`, {
+      append_to_response: 'credits,keywords',
+    });
+  }
+
+  private tvDetails(tmdbId: number): Promise<TmdbTvShowDetailsResponse> {
+    return this.httpClient.get<TmdbTvShowDetailsResponse>(`/tv/${tmdbId}`, {
+      append_to_response: 'aggregate_credits,credits,keywords',
+    });
+  }
+
+  // A missing appended response must not erase existing relationships.
+  public async syncCandidate(media: 'movie' | 'tv', tmdbId: number): Promise<CatalogueSyncResult> {
+    if (media === 'movie') {
+      const raw = await this.movieDetails(tmdbId);
+      if (
+        raw.id !== tmdbId ||
+        !raw.title?.trim() ||
+        raw.overview === undefined ||
+        !Array.isArray(raw.genres) ||
+        !Array.isArray(raw.keywords?.keywords) ||
+        !Array.isArray(raw.credits?.cast)
+      ) {
+        throw new Error('Incomplete or mismatched TMDB movie response');
+      }
+      return this.catalogueRepo.syncHeader(TmdbMapper.mapMovie(raw));
+    }
+    const raw = await this.tvDetails(tmdbId);
+    if (
+      raw.id !== tmdbId ||
+      !raw.name?.trim() ||
+      raw.overview === undefined ||
+      !Array.isArray(raw.genres) ||
+      !Array.isArray(raw.keywords?.results) ||
+      !Array.isArray(raw.aggregate_credits?.cast)
+    ) {
+      throw new Error('Incomplete or mismatched TMDB TV response');
+    }
+    return this.catalogueRepo.syncHeader(TmdbMapper.mapTvShow(raw));
+  }
+
   public async ingestMovie(tmdbId: number): Promise<IngestMovieResult> {
     this.logger.log(`Fetching movie with TMDB ID ${tmdbId}...`);
 
     let rawMovie: TmdbMovieDetailsResponse;
     try {
-      rawMovie = await this.httpClient.get<TmdbMovieDetailsResponse>(`/movie/${tmdbId}`, {
-        append_to_response: 'credits,keywords',
-      });
+      rawMovie = await this.movieDetails(tmdbId);
     } catch (err: unknown) {
       const error = err as Error;
       if (error.message?.includes('404')) {
@@ -63,9 +103,7 @@ export class TmdbService {
 
     let rawShow: TmdbTvShowDetailsResponse;
     try {
-      rawShow = await this.httpClient.get<TmdbTvShowDetailsResponse>(`/tv/${tmdbId}`, {
-        append_to_response: 'aggregate_credits,credits,keywords',
-      });
+      rawShow = await this.tvDetails(tmdbId);
     } catch (err: unknown) {
       const error = err as Error;
       if (error.message?.includes('404')) {

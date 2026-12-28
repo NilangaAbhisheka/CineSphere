@@ -19,6 +19,7 @@ describe('TmdbService', () => {
     } as unknown as jest.Mocked<TmdbHttpClient>;
 
     catalogueRepo = {
+      syncHeader: jest.fn(),
       saveMovie: jest.fn(),
       saveTvShowHeader: jest.fn(),
       saveSeasonAndEpisodes: jest.fn(),
@@ -29,6 +30,68 @@ describe('TmdbService', () => {
 
   afterEach(() => {
     jest.resetAllMocks();
+  });
+
+  describe('syncCandidate', () => {
+    it.each(['movie', 'tv'] as const)(
+      'refreshes a %s header without manual ingestion or season requests',
+      async (media) => {
+        const base = {
+          id: 23,
+          overview: 'Description',
+          genres: [],
+          keywords: { id: 23, keywords: [], results: [] },
+        };
+        const credits = { id: 23, cast: [{ id: 42, name: 'Actor' }] };
+        httpClient.get.mockResolvedValue(
+          media === 'movie'
+            ? { ...base, title: 'Film', credits }
+            : {
+                ...base,
+                name: 'Show',
+                aggregate_credits: credits,
+                seasons: [{ season_number: 1 }],
+              },
+        );
+        catalogueRepo.syncHeader.mockResolvedValue({ id: 'existing', outcome: 'unchanged' });
+        expect(await service.syncCandidate(media, 23)).toEqual({
+          id: 'existing',
+          outcome: 'unchanged',
+        });
+        expect(httpClient.get).toHaveBeenCalledTimes(1);
+        expect(httpClient.get).toHaveBeenCalledWith(`/${media}/23`, {
+          append_to_response:
+            media === 'movie' ? 'credits,keywords' : 'aggregate_credits,credits,keywords',
+        });
+        expect(catalogueRepo.syncHeader).toHaveBeenCalledWith(
+          expect.objectContaining({
+            tmdbId: 23,
+            cast: [{ tmdbId: 42, name: 'Actor' }],
+          }),
+        );
+        expect(catalogueRepo.saveMovie).not.toHaveBeenCalled();
+        expect(catalogueRepo.saveTvShowHeader).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects mismatched IDs and missing appended data before persistence', async () => {
+      const base = {
+        id: 24,
+        overview: 'Description',
+        genres: [],
+        title: 'Film',
+        credits: { cast: [] },
+        keywords: { keywords: [] },
+      };
+      httpClient.get
+        .mockResolvedValueOnce(base)
+        .mockResolvedValueOnce({ ...base, id: 23, credits: undefined })
+        .mockResolvedValueOnce({ ...base, id: 23, name: 'Show', keywords: { results: [] } });
+      for (const media of ['movie', 'movie', 'tv'] as const) {
+        await expect(service.syncCandidate(media, 23)).rejects.toThrow('Incomplete or mismatched');
+      }
+      expect(catalogueRepo.syncHeader).not.toHaveBeenCalled();
+    });
   });
 
   describe('ingestMovie', () => {
