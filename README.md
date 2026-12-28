@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 — Stage 5.1 in progress (M1-A and M1-B implemented; M1-C TMDB-only mechanism verified on disposable PostgreSQL, with actual backfill pending; M1-D and M2–M6 pending)
+**Current phase:** Phase 5 — Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 is pending.
 
 **What exists & is verified:**
 
@@ -404,11 +404,10 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 - **Stage 5.0.3 & 5.0.4 Complete:** Controlled live catalogue seeding (`50/50` probes, `1,408` candidate movies, `545/555` candidate TV shows), 2,000-record `catalogue_snapshot_v1.jsonl` fixture, two-model evaluation (`all-MiniLM-L6-v2` vs `all-mpnet-base-v2`), GPU profiling, and **TD-08 Accepted** (`sentence-transformers/all-mpnet-base-v2`, 768d).
 - **Pre-Stage 5.1 Observability Foundation (`OBS-1`–`OBS-4`):** Persistent `pipeline_runs` operational table (`public` schema with non-negative, temporal, and lifecycle CHECK constraints + partial active heartbeat index), `ObservabilityModule` / `PipelineTrackingService` (`clock_timestamp()`, sanitization, stale-run reconciliation), and `ImportService` (`import_json`, `import_csv`) instrumentation.
 - **Stage 5.1 M1-A/M1-B:** Catalogue provenance and metadata-revision schema, 768-dimensional embedding coordination/storage and lease foundations, cutover integrity triggers, provenance-safe catalogue ingestion, and a strictly read-only evidence-validated provenance audit CLI. The owner-supplied audit execution reported 1,999 verified TMDB rows, 1 verified synthetic row, and 3,635 unresolved `UNKNOWN` rows with no database modification.
-- **M1-D taxonomy integrity correction:** Verified on disposable PostgreSQL: genre/keyword renames increment affected media revisions and invalidate existing embeddings, with concurrency regression coverage. Development deployment and embedding generation have not occurred; broader M1-D preparation remains incomplete. See [the corrective report](docs/PROJECT_PLAN.md#m1-d-taxonomy-corrective-migration--verified-2026-12-05).
+- **Stage 5.1 embedding generation:** NestJS runs the pinned offline MPNet CLI, validates 768-dimensional vectors and persists them with lease fencing and pipeline attribution. The development catalogue reached 1,999 active embeddings across 63 runs. Synthetic provenance remains deferred. See [verification and limits](docs/PROJECT_PLAN.md#stage-51-completion).
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Stage 5.1 M1-C controlled provenance backfill, M1-D eligibility verification, M2–M5 production embedding generation/runtime orchestration, and M6 completion verification
 - Stage 5.2 daily TMDB new-release discovery and `CatalogueSyncService` (deferred from pre-Stage 5.1)
 - Stages 5.3–5.4 similarity precomputation, data-quality checks, and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile

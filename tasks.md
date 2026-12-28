@@ -6,14 +6,14 @@
 
 ## Project Overview
 
-| Field             | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project           | CineSphere                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                                                                                                                                                                                                                                                                                                    |
-| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                                                                                                                                                                                                                                                                                               |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.1 in progress)**                                                                                                                                                                                                                                                                                                                                                                                               |
-| Current Milestone | Stage 5.1 Production Embedding Infrastructure — M1-A and M1-B are implemented. M1-C has a guarded TMDB-only implementation verified on a disposable PostgreSQL database; the actual `cinesphere` backfill has not run. Its historical 1,999 candidates are not an execution plan. Fresh evidence, backup/recovery readiness, and separate authorization remain required before development-database execution. M1-D and M2–M6 remain pending; Stage 5.2 is deferred. |
-| Last Updated      | 2026-11-30                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Field             | Value                                                                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project           | CineSphere                                                                                                                                                                            |
+| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
+| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
+| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.1 complete)**                                                                                                                   |
+| Current Milestone | Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 is pending. |
+| Last Updated      | 2026-12-28                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    █████░░░░░░░░░░░  Stage 5.1 M1-A/M1-B implemented; M1-C/M1-D and M2–M6 pending (production embedding generation not implemented)
+Phase 5  — Recommendation Engine Foundation    █████░░░░░░░░░░░  Stage 5.1 complete, Stage 5.2 pending
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -74,7 +74,7 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 
 1. ~~**Benchmark Fixture Generation (`catalogue_snapshot_v1.jsonl`):** RESOLVED — Stage 5.0.3-B.2-G seeding and fixture generation completed. Fixture committed at HEAD `55caa62`.~~
 2. **Production Embedding Infrastructure (Stage 5.1):**
-   - **Status:** **IN PROGRESS / M1-C IMPLEMENTATION VERIFIED ON DISPOSABLE DATABASE; BACKFILL NOT EXECUTED** — M1-A and M1-B are implemented. The row-level read-only reconciliation is historical; the synthetic fixture origin and four missing probe-record causes remain unresolved. Development-database execution requires a fresh plan, verified backup, and explicit approval. Production embedding generation remains pending in M2–M5.
+   - **COMPLETE (2026-12-28)** — Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 is pending. The four absent probes and synthetic provenance remain outside the approved scope.
 
 ---
 
@@ -769,37 +769,39 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
   - [ ] **Workstream 4 Release 1 (Post-Stage 5.4):** Power BI Dashboards 1–3 (Pipeline Operations, Data Quality & Reliability, Ingestion & Catalogue Health) (Planned)
   - [ ] **Workstream 4 Release 2 (Deferred):** `database_metric_snapshots`, static dataset lineage metadata, and Power BI Dashboards 4–5 (Deferred)
 
-- [ ] **Stage 5.1 — Production Embedding Infrastructure (V0.7.9 + Option A Provenance — M1-A & M1-B Complete; M1-C–M6 Pending):**
+- [x] **Stage 5.1 — Production Embedding Infrastructure (V0.7.9, Option A, TMDB-only)**
   - [x] **M1-A:** Schema, provenance & migrations (`CatalogueProvenance` enum `TMDB`/`SYNTHETIC`/`UNKNOWN` with `DEFAULT 'UNKNOWN'` on `movies` & `tv_shows`, `CatalogueRepository` provenance-safe upsert, synthetic test fixtures marked `SYNTHETIC`, `movies`/`tv_shows` `metadata_revision` + `tagline` + `movies.status`, `embedding_coordination` 768d TD-08 seed, `job_leases` 3 `AVAILABLE` rows, `media_embeddings` `vector(768)` + HNSW, coordination/revision/stale triggers, `TMDB AND hasUsableTitle AND hasUsableOverview` gated `execute_model_cutover`)
   - [x] **M1-B:** Read-only catalogue provenance audit (`ProvenanceAuditService`, `audit:provenance` CLI, strict `REPEATABLE READ` + `READ ONLY` execution, SHA-256 manifest/checkpoint & probe digest verification, zero DB mutations)
-  - [ ] **M1-C:** Controlled chunked provenance backfill (TMDB-only implementation and disposable-database verification complete; actual backfill unexecuted; synthetic pass deferred)
+  - [x] **M1-C:** Controlled chunked TMDB-only provenance backfill implemented, executed and independently verified under Gate H; closed with accepted limitations (synthetic pass deferred).
     - [x] Feasibility assessment and execution plan documented in [`docs/STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md`](docs/STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). Verdict: feasible with required corrections.
-    - [x] TMDB-only administrative mechanism implemented and verified on disposable PostgreSQL; no actual development-database backfill executed.
-    - [ ] Fresh target row plan, restorable backup, pre-execution review, and separate authorization before any development-database backfill.
+    - [x] TMDB-only administrative mechanism verified on disposable PostgreSQL and subsequently executed on development under Gate H.
+    - [x] Fresh target plan, restored backup, pre-execution review and exact-package owner authorization verified for Gate H.
     - [x] Read-only reconciliation (2026-11-30): `cinesphere` snapshot verified 5,635 rows; 1,999 evidence-matched `UNKNOWN` TMDB candidates, four completed probe IDs absent, and one uncorroborated synthetic TV fixture. See the row-level inspection artifact linked from the feasibility assessment. These are snapshot counts, not execution authorization.
-    - [ ] Before execution, regenerate the row-level plan under a fresh read-only snapshot; investigate synthetic origin and the four absent probe records; verify a backup and recovery point; obtain approval of the exact execution set.
-  - [ ] **M1-D:** Eligibility verification against `TMDB AND hasUsableTitle AND hasUsableOverview` (Pending)
-    - [x] **M1-D taxonomy correction — PASS WITH LIMITATIONS (2026-12-05):** New migration `20261204090000_m1d_taxonomy_rename_integrity` verifies genre/keyword rename revision increments and existing ACTIVE/STAGED staleness propagation, including concurrent relationship insertion/moves. All 34 PostgreSQL cases passed on both a faithful restore and a fresh migration chain; 17 existing M1-A/M1-C integration tests, 381 API unit tests and 275 ML tests passed (10 ML skips). Independent full-data reconciliation and disposable cleanup passed. Development remains unchanged with twelve migrations and zero embeddings. New migration NOT APPLIED to development; actual generation NOT AUTHORIZED / NOT RUN. Zero-candidate coordination checks, failed-output timestamp validation, and full generation/persistence/recovery rehearsal remain pending. See the project-plan corrective report for checksum, isolation and retry limits.
-  - [ ] **M2:** Deterministic TS/Python canonical text serializer (`CanonicalTextService`) & SHA-256 `contentHash` parity
-  - [ ] **M3:** Stateless Python JSONL inference CLI (`ml/scripts/generate_embeddings.py`, `all-mpnet-base-v2` rev `9a3225965996d404b775526de6dbfe85d3368642`, 768d, max_seq_len 384, L2-normalized)
-  - [ ] **M4:** `VectorRepository` Option A lease fencing, 17-point promotion validation, and `execute_model_cutover` wrapper
-  - [ ] **M5:** `EmbeddingBatchService` orchestration (`child_process.spawn`, bounded resumable batches, `ml_embedding_generation` via `PipelineTrackingService`, `.tmp/` cleanup)
-  - [ ] **M6:** Full Stage 5.1 verification & documentation sync
+    - [x] Gate G/H fresh row-level plan and backup verified; exact execution set approved. Investigation retained unresolved synthetic origins and absent probe identities as exclusions; no identities were inferred or inserted.
+  - [x] **M1-D:** Verified TMDB provenance and usable title/name and overview. Migrations A and B applied on 2026-12-27. The first 16 records and 62 subsequent cohorts yielded 1,444 movie and 555 TV embeddings. See [Stage 5.1 completion](docs/PROJECT_PLAN.md#stage-51-completion).
+    - **Bounded execution decision:** Retain default 16 / maximum 32 candidates, separate default-four Python batches and the existing 30-minute inference deadline. The historical 52–54-minute whole-catalogue estimate is not a single-invocation execution plan. The approved first cohort contained 16 records. The continuation used durable rotation and current-vector skipping. Cohort success never establishes full-catalogue completion; do not increase the timeout to bypass this boundary.
+    - **Operational boundaries** — Windows sandbox identity and ACL limitations remain deferred under owner-operated custody. The completed campaign grants no further execution authority.
+    - **Reconciliation** — 63 distinct attributed runs, 1,999 unique active vectors and zero deferred eligible records at the final checkpoint. The lease was released. Future catalogue changes require fresh eligibility checks.
+  - [x] **M2:** TypeScript and Python canonical text and SHA-256 parity verified against shared fixtures.
+  - [x] **M3:** Stateless Python JSONL inference CLI (`ml/scripts/generate_embeddings.py`, `all-mpnet-base-v2` rev `9a3225965996d404b775526de6dbfe85d3368642`, 768d, max_seq_len 384, L2-normalized)
+  - [x] **M4:** Option A lease fencing, 17 promotion invariants and transactional `VectorRepository.embeddings.executeModelCutover` verified on disposable PostgreSQL. Generation approval cannot authorize cutover.
+  - [x] **M5:** Bounded, resumable `EmbeddingBatchService` with `PipelineTrackingService` attribution, subprocess cancellation and temporary JSONL cleanup.
+  - [x] **M6:** Stage 5.1 verification and documentation sync completed locally on 2026-12-28.
 - [ ] **Stage 5.2 — Daily TMDB Discovery & `CatalogueSyncService`:** Deferred out of Stage 5.1 (`V0.7.9` Section 3)
 
-### 5.1 ML Environment Setup
+### ML environment setup
 
-- [ ] Set up Python virtual environment and `pyproject.toml`
+- [x] Set up Python virtual environment and `pyproject.toml`
 - [ ] Install Sentence Transformers, scikit-learn, numpy, pandas
 - [x] Choose embedding model (TD-08 Accepted: `sentence-transformers/all-mpnet-base-v2`, 768d)
-- [ ] Confirm embedding generation runs on a small test set
+- [x] Confirm embedding generation runs on a small test set
 
-### 5.2 Embedding Generation
+### Embedding generation
 
-- [ ] Design content representation per media item (overview, genres, keywords, themes)
-- [ ] Implement embedding generation script (`ml/embeddings/`)
-- [ ] Store embeddings in PostgreSQL via pgvector
-- [ ] Support incremental embedding generation (new items only)
+- [x] Design content representation per media item (overview, genres, keywords, themes)
+- [x] Implement embedding generation script (`ml/embeddings/`)
+- [x] Store embeddings in PostgreSQL via pgvector
+- [x] Support incremental embedding generation (missing and stale records, skipping current vectors)
 - [ ] Validate embedding quality on a sample
 
 ### 5.3 Similarity Computation

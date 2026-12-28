@@ -1,7 +1,7 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 4 Complete; Stage 5.0.4 and the observability foundation complete; Stage 5.1 M1-A/M1-B implemented, M1-C TMDB-only mechanism verified on disposable PostgreSQL but actual backfill pending, M1-D and M2–M6 pending; Stage 5.2 deferred<br>
-**Last Updated:** 2026-11-30<br>
+**Status:** Phase 5 in progress. Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 is pending.<br>
+**Last Updated:** 2026-12-28<br>
 **Version:** 2.3
 
 ---
@@ -277,7 +277,7 @@ The following are explicitly outside the scope of this project and should not be
 | 4     | Statistics and Import/Export     | Statistics API and live UI (4.1–4.3 ✓), JSON/CSV data import (4.4 ✓), JSON/CSV data export (4.5 ✓)       | **Complete** |
 | 5.0   | Stage 5.0 Benchmark & TD-08      | Live seeding (5.0.3), two-model benchmark (5.0.4), TD-08 accepted (`all-mpnet-base-v2`, 768d)            | **Complete** |
 | 5.0.5 | Observability Foundation (Opt C) | `pipeline_runs` schema/migration, `ObservabilityModule`, `ImportService` tracking, V0.7.9 amendment      | **Complete** |
-| 5     | Recommendation Engine Foundation | Stage 5.1 M1-A/M1-B implemented; M1-C/M1-D and M2–M6 pending; Stage 5.2 daily TMDB sync deferred         | In Progress  |
+| 5     | Recommendation Engine Foundation | Stage 5.1 complete for eligible TMDB records. Stage 5.2 pending.                                         | In Progress  |
 | 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Planned      |
 | 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Planned      |
 | 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Planned      |
@@ -286,7 +286,7 @@ The following are explicitly outside the scope of this project and should not be
 
 > See [`tasks.md`](../tasks.md) for detailed per-phase task lists with completion status.
 
-Stage 5.1 M1-C has a completed [feasibility assessment and runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md) and a test-only TMDB backfill mechanism. Disposable-database verification is complete; the actual development-database row set and backup readiness remain unverified, and execution requires separate approval.
+Stage 5.1 M1-A/M1-B and the approved TMDB-only M1-C scope are complete. Gate H executed and independently verified 1,999 promotions in 40 chunks on 2026-12-03 after exact-package owner approval. The remaining 3,636 catalogue rows are UNKNOWN; synthetic provenance work is deferred. M1-D and M2–M6 are complete for this scope. Stage 5.2 remains separate. See the Gate H section of the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md) for execution, independent verification and accepted limitations.
 
 ---
 
@@ -382,6 +382,20 @@ None of these should be built or designed around during the current implementati
 | **4. Power BI Dashboards (Incremental)**    | Release 1: Dashboards 1–3 (Pipeline Ops, DQ, Catalogue Health). Release 2: Dashboards 4–5 (DB Storage via `database_metric_snapshots`, Static Lineage)                                                                                                                                                              | Workstreams 2 & 3             | Power BI Import refresh succeeds via `cinesphere_bi_ro` with zero app impact                                                               | Low–Medium; defer Dashboards 4–5 from Release 1                                                        |
 | **5. Recommendation & Movie Map**           | Similarity retrieval, preference signals, hybrid scoring (`0.35S+0.25P+0.20M+0.10Q+0.10N`), diversity/feedback (Phase 6), HDBSCAN + UMAP + PixiJS Movie Map (Phase 8)                                                                                                                                               | Workstream 3                  | Unit + PG integration + E2E; UMAP strictly visualization-only                                                                              | Medium–High; keep Movie Map separate from scoring                                                      |
 
+## Stage 5.1 completion
+
+On 2026-12-27, development migrations A (taxonomy integrity) and B (generation attribution) brought the verified history to 14 migrations. The owner-approved first 16 embeddings were followed by 61 cohorts of 32 and one of 31. A low-memory stop occurred before cohort 56 consumed a request. Execution resumed at that checkpoint after memory recovered.
+
+At 2026-12-27 21:03:36 UTC (December 28 in Sri Lanka), independent database reconciliation recorded 1,999 active, current, attributed 768-dimensional embeddings for 1,444 movies and 555 TV shows. All 3,636 UNKNOWN records stayed excluded. The final lease was available. On December 28 the local receipt, journal and checkpoint review matched all 63 runs to unique media and the approved selections. This is a dated result. No new database access is needed to check those records.
+
+M2 and M3 share UTF-8 canonical fixtures and SHA-256 hashes. The pinned offline CPU model uses 384 tokens, right truncation and L2 normalization. M5 enforces a 30-minute inference limit per invocation, a four-record Python batch by default, a 16-candidate default and a 32-candidate maximum. NestJS owns the database, transient JSONL files, selection cursor, fencing and telemetry.
+
+M4 uses the existing database function for eligibility, ranking and the ten post-promotion assertions. The repository checks the exact model-cutover lease, pending configuration and canonical hashes of the SQL winners before commit. A hash mismatch rolls back both promotion and coordination. This wrapper accepts verified disposable capabilities only. No development model change was authorized or performed.
+
+M6 local verification passed 176 focused API tests, 17 Python tests and 43 lifecycle integration tests on an isolated PostgreSQL 16 pgvector instance with all 14 migrations. The integration tests used synthetic workers and covered cutover rollback and success. Live generation used the earlier approved runner. No remote CI, recommendation quality assessment or development cutover is claimed. Stage 5.2 catalogue sync remains separate.
+
+The following historical rehearsal predates development deployment.
+
 ### M1-D taxonomy corrective migration — verified 2026-12-05
 
 **PASS WITH LIMITATIONS for the corrective scope. Development migration: NOT APPLIED. Development embedding generation: NOT AUTHORIZED / NOT RUN.** This result supersedes the earlier taxonomy-blocked preparation status; overall M1-D remains incomplete.
@@ -395,5 +409,3 @@ Verification: 34 taxonomy PostgreSQL tests passed on each of a faithful full-dat
 API unit tests: `pnpm --filter @cinesphere/api test --runInBand` — 381 passed / 30 suites. ML: `python -m pytest ml/tests -q --tb=short` — 275 passed, 10 skipped. API typecheck, lint, build, Ruff lint/format, scoped Prettier and `git diff --check` passed; one pre-existing unused-import lint warning remains. The identity-bound private runner invokes Jest with `--runInBand --testTimeout=60000 --runTestsByPath src/database/taxonomy-rename.integration.spec.ts`; existing regressions use `stage5-1-m1a.integration.spec.ts` and `provenance-backfill.integration.spec.ts`. CI now binds the taxonomy suite to its independently queried disposable service identity.
 
 Private evidence: `CineSphere-M1D-Corrective-2026-12-04T141450766Z`. Verified retained backup SHA-256: `834f67562cd7d896e290ff10f592def6b0b0a146d0b5bef94d0887067b7c33b5`. Final disposable OIDs: restored 150875 and fresh 151674, on system `7704763478273589286`; draft targets were discarded rather than rewriting applied migration history. All task-created databases were removed after identity checks. Development `cinesphere` (OID 16384) retains twelve migrations, zero embeddings and fingerprint `d141892fb589a3149e934830cfb3ae2218890efb7d633c18a4c30bbac56b92e5`.
-
-Remaining M1-D work: coordination validation on zero-candidate generation runs; failed-output timestamp validation; full persistence, generation, interruption/restart and lease/recovery regression coverage; independent stored-vector reconciliation and measured resource evidence. The taxonomy migration does not resolve these separate gaps. The prior eighteen-file preparation remains preserved; unverified generation code is excluded from the corrective commit. Next: finish that separate disposable-only rehearsal/readiness scope. Development migration deployment and generation each still require explicit authorization.

@@ -1,8 +1,8 @@
 # CineSphere — Database Design
 
-**Status:** Phase 1, Phase 2, Phase 3 (Stages 3.0–3.8), Phase 4, and Pre-Stage 5.1 Observability Foundation (`pipeline_runs`) Implemented & Verified
+**Status:** Phases 1–4, observability and Stage 5.1 implemented. Development history verified through migration 14.
 
-**Last Updated:** 2026-11-27
+**Last Updated:** 2026-12-28
 
 **Version:** 1.5
 
@@ -543,19 +543,25 @@ To prevent race conditions, orphan child records, and invalid cross-show episode
 
 ---
 
-### 3.15c ProvenanceBackfillChunk (`provenance_backfill_chunks`) [M1-C test verification]
+### 3.15c ProvenanceBackfillChunk (`provenance_backfill_chunks`) [M1-C development migrations applied]
 
-This operational receipt has primary key `(run_id UUID, chunk_id INTEGER)`, plus `plan_digest VARCHAR(64)`, `candidate_ids UUID[]`, and `committed_at TIMESTAMPTZ`. The M1-C service inserts one receipt in the **same transaction** as a successful 50-row maximum chunk. A committed receipt proves which candidate IDs the chunk changed even if the local journal update was interrupted. Resume and recovery compare its plan digest and exact candidate IDs against the approved plan; they never infer ownership from a row being `TMDB`. It contains no personal library data or credentials. The tracked migration has been applied and tested only on disposable PostgreSQL; it has not been applied to the `cinesphere` development database.
+This operational receipt has primary key `(run_id UUID, chunk_id INTEGER)`, plus `plan_digest VARCHAR(64)`, `candidate_ids UUID[]`, and `committed_at TIMESTAMPTZ`. The M1-C service inserts one receipt in the **same transaction** as a successful 50-row maximum chunk. A committed receipt proves which candidate IDs the chunk changed even if the local journal update was interrupted. Resume and recovery compare its plan digest and exact candidate IDs against the approved plan; they never infer ownership from a row being `TMDB`. It contains no personal library data or credentials. Gate F.2 applied both reviewed receipt/recovery migrations to `cinesphere` on 2026-12-03 after explicit owner approval. The non-null `recovered_ids UUID[]` defaults to an empty array and is constrained to a subset of `candidate_ids`. Selective recovery and its marker update share a transaction under a receipt row lock. Gate G verified the table was empty before execution. Gate H subsequently completed the separately owner-approved development backfill: 40 receipts reconcile exactly with 1,999 approved promotions and the completed journal. All recovery arrays remain empty; no compensation occurred. Personal data and embedding vectors are unchanged.
 
 ---
 
 ### 3.16 MediaEmbedding, EmbeddingCoordination & JobLeases [M1-A Implemented — Stage 5.1]
 
-**M1-D corrective migration — verified on disposable databases, not deployed to development (2026-12-05):** `20261204090000_m1d_taxonomy_rename_integrity` (SHA-256 `ef1db4858d7130b942002c7b416cafba44c1fa074b4f57a27e9c739e36ac2296`) adds two functions and eight triggers. Genre/keyword name changes previously bypassed the scalar/junction revision paths. `trg_fn_bump_taxonomy_media_revision` now handles actual row-level `OLD.name IS DISTINCT FROM NEW.name` changes, locks the taxonomy row FOR UPDATE, discovers linked movies/TV after any wait, locks all affected parents in UUID order, and increments each revision once per rename. Existing scalar revision and ACTIVE/STAGED staleness triggers remain unchanged; vectors and HISTORICAL rows are retained. Separate taxonomy renames each increment; a taxonomy primary-key cascade retains its existing additional junction increment.
+**M1-D corrective migration — deployed to development (2026-12-27):** `20261204090000_m1d_taxonomy_rename_integrity` (SHA-256 `ef1db4858d7130b942002c7b416cafba44c1fa074b4f57a27e9c739e36ac2296`) adds two functions and eight triggers. Genre/keyword name changes previously bypassed the scalar/junction revision paths. `trg_fn_bump_taxonomy_media_revision` now handles actual row-level `OLD.name IS DISTINCT FROM NEW.name` changes, locks the taxonomy row FOR UPDATE, discovers linked movies/TV after any wait, locks all affected parents in UUID order, and increments each revision once per rename. Existing scalar revision and ACTIVE/STAGED staleness triggers remain unchanged; vectors and HISTORICAL rows are retained. Separate taxonomy renames each increment; a taxonomy primary-key cascade retains its existing additional junction increment.
 
 `trg_fn_lock_taxonomy_for_media_move` acquires taxonomy FOR KEY SHARE before a junction changes its media key B. This covers PostgreSQL's skipped FK recheck when taxonomy key A is unchanged. Both taxonomy tables reuse the existing BEFORE-statement coordination lock. No-op names, unreferenced renames and unrelated self-updates do not invalidate media. Actual renames at REPEATABLE READ/SERIALIZABLE fail closed; READ COMMITTED and PostgreSQL's equivalent READ UNCOMMITTED are supported. Per-rename deterministic locking does not eliminate every multi-statement deadlock: PostgreSQL atomically aborts a participant and callers must retry the whole transaction.
 
-Thirty-four PostgreSQL tests passed on both a full-data restore and a fresh migration chain, including observed lock waits, relationship insertion/move races, rollback and forced deadlock/retry. Full-data post-test hashes match the post-migration baseline. Development still has twelve migrations and zero embeddings; neither deployment nor actual generation is authorized by this verification.
+Thirty-four PostgreSQL tests passed on both a full-data restore and a fresh migration chain, including observed lock waits, relationship insertion/move races, rollback and forced deadlock/retry. Full-data post-test hashes match the post-migration baseline. That rehearsal preceded both development deployments.
+
+**M1-D lifecycle attribution — deployed to development (2026-12-27):** `20261209090000_m1d_generation_attribution` (SHA-256 `75680c844f1b53790245effc6823213ff87b3b543008218ae7cce9669cf78c98`) adds nullable UUID `media_embeddings.generation_run_id`, with `media_embeddings_generation_run_fkey` referencing `pipeline_runs.id` and ON DELETE RESTRICT. It does not rewrite existing vectors. New generation requires a matching RUNNING embedding pipeline row and persists its UUID in the same READ COMMITTED transaction as archival, staging and promotion. Historical vectors retain their payload and attribution. Currentness also requires live provenance, revision, hash and accepted model checks; attribution alone does not establish currentness.
+
+The bounded cohort correction adds no schema migration. Existing `pipeline_runs.metadata` stores model-scoped `selectionCursor`, decimal-string `selectionLeaseToken`, `selectedCount`, `deferredAtSelection`, `maxCandidates` and `completionScope`. The fenced selection transaction commits before input preparation, including attempts that later fail. Numeric token order, rather than start/completion timestamps, identifies the latest continuation point. This metadata controls attempt order only; it is not a second eligibility/currentness ledger. Retaining selection telemetry preserves fair rotation across failures.
+
+The 33 lifecycle and 34 taxonomy PostgreSQL cases passed on two separately verified disposable targets. Five hard worker interruptions verified rollback or durable per-record commit, fenced restart and idempotent recovery. A fresh fourteen-migration synthetic rehearsal, no-op redeploy and native backup/restore produced matching fingerprints. The subsequent development campaign reconciled 1,999 active embeddings with 63 generation runs. The 14-migration schema and 20 application tables outside generation, leases and telemetry remained unchanged during generation.
 
 **Purpose:** Stores 768-dimensional semantic embedding vectors (`sentence-transformers/all-mpnet-base-v2`, rev `9a3225965996d404b775526de6dbfe85d3368642`) separately from `movies` and `tv_shows` so Prisma manages standard relational tables while `VectorRepository` executes parameterized `pgvector` SQL (`V0.7.8` + `V0.7.9`).
 
