@@ -7,6 +7,7 @@ import {
   TmdbTvSearchResult,
 } from '@cinesphere/shared';
 import { TmdbHttpClient } from './tmdb-http.client.js';
+import { feedPath } from './catalogue-discovery.js';
 import { TmdbMapper } from './tmdb.mapper.js';
 import { CatalogueRepository } from './catalogue.repository.js';
 import {
@@ -194,7 +195,7 @@ export class TmdbService {
     this.logger.log(`Fetching TMDB trending movies (${timeWindow}), page=${page}...`);
 
     const raw = await this.httpClient.get<RawTmdbSearchResponse<TmdbMovieSearchResult>>(
-      `/trending/movie/${timeWindow}`,
+      feedPath('movie', 'trending', timeWindow),
       { page },
     );
 
@@ -213,7 +214,7 @@ export class TmdbService {
     this.logger.log(`Fetching TMDB trending TV shows (${timeWindow}), page=${page}...`);
 
     const raw = await this.httpClient.get<RawTmdbSearchResponse<TmdbTvSearchResult>>(
-      `/trending/tv/${timeWindow}`,
+      feedPath('tv', 'trending', timeWindow),
       { page },
     );
 
@@ -231,7 +232,7 @@ export class TmdbService {
     this.logger.log(`Fetching TMDB popular movies, page=${page}...`);
 
     const raw = await this.httpClient.get<RawTmdbSearchResponse<TmdbMovieSearchResult>>(
-      '/movie/popular',
+      feedPath('movie', 'popular'),
       { page },
     );
 
@@ -249,7 +250,7 @@ export class TmdbService {
     this.logger.log(`Fetching TMDB popular TV shows, page=${page}...`);
 
     const raw = await this.httpClient.get<RawTmdbSearchResponse<TmdbTvSearchResult>>(
-      '/tv/popular',
+      feedPath('tv', 'popular'),
       { page },
     );
 
