@@ -33,7 +33,11 @@ export class CatalogueSyncService {
     private readonly tracking: PipelineTrackingService,
   ) {}
 
-  public async run(triggerType: 'MANUAL' | 'SCHEDULED', pagesPerFeed = 1): Promise<SyncResult> {
+  public async run(
+    triggerType: 'MANUAL' | 'SCHEDULED',
+    pagesPerFeed = 1,
+    scope: 'feeds' | 'daily' = 'feeds',
+  ): Promise<SyncResult> {
     const lease = await this.repository.acquire();
     if (!lease) return { status: 'BUSY' };
     let runId: string | null = null;
@@ -59,7 +63,7 @@ export class CatalogueSyncService {
       runId = await this.tracking.startRun({
         pipelineName: PIPELINE_NAMES.CATALOGUE_SYNC,
         triggerType,
-        metadata: { leaseName: 'sync_catalogue' },
+        metadata: { leaseName: 'sync_catalogue', completionScope: scope },
       });
       if (!runId) throw new Error('CATALOGUE_TELEMETRY_UNAVAILABLE');
       const heartbeat = new HeartbeatThrottler();
@@ -70,7 +74,13 @@ export class CatalogueSyncService {
         }
       };
       const pending = await this.repository.pending();
-      const discovery = await discoverCatalogueCandidates(this.http, pagesPerFeed, maintain);
+      const releases = scope === 'daily' ? await this.repository.releaseWindow(lease) : undefined;
+      const discovery = await discoverCatalogueCandidates(
+        this.http,
+        pagesPerFeed,
+        maintain,
+        releases,
+      );
       metadata.pagesProcessed = discovery.pagesRead;
       metadata.pagesFailed = discovery.failedPages.length;
       metadata.duplicateCount = discovery.duplicates;
@@ -93,7 +103,7 @@ export class CatalogueSyncService {
       // A crash replays the selected IDs even if tomorrow's feeds change. Committed
       // rows compare unchanged, and successful completion retires them atomically.
       const candidates = [...selected.values()];
-      await this.repository.checkpoint(lease, [...candidates, ...deferred]);
+      await this.repository.checkpoint(lease, [...candidates, ...deferred], undefined, releases);
       failurePhase = 'records';
       const failedCandidates: CatalogueCandidate[] = [];
       for (const item of candidates) {
@@ -116,21 +126,35 @@ export class CatalogueSyncService {
         }
       }
       metadata.unresolvedCount = failedCandidates.length + deferred.length;
-      const incomplete = !discovery.complete || metadata.unresolvedCount > 0;
+      const backlog =
+        releases && (releases.movie.day <= releases.through || releases.tv.day <= releases.through);
+      const incomplete = !discovery.complete || metadata.unresolvedCount > 0 || backlog;
       const status = !incomplete
         ? 'SUCCEEDED'
-        : counters.recordsRead > counters.recordsRejected
+        : counters.recordsRead > counters.recordsRejected ||
+            (backlog && discovery.complete && counters.recordsRead === 0)
           ? 'PARTIAL_SUCCESS'
           : 'FAILED';
       failurePhase = 'completion';
+      const terminalMetadata = backlog
+        ? { ...metadata, reconciliationStatus: 'RELEASE_BACKLOG' }
+        : metadata;
       await this.repository.checkpoint(lease, [...deferred, ...failedCandidates], (tx) =>
         status === 'FAILED'
           ? this.tracking.failRun(
               runId,
-              { ...counters, metadata, errorCode: PIPELINE_ERROR_CODES.CATALOGUE_SYNC_FAILED },
+              {
+                ...counters,
+                metadata: terminalMetadata,
+                errorCode: PIPELINE_ERROR_CODES.CATALOGUE_SYNC_FAILED,
+              },
               tx,
             )
-          : this.tracking.completeRun(runId, { ...counters, metadata, status }, tx),
+          : this.tracking.completeRun(
+              runId,
+              { ...counters, metadata: terminalMetadata, status },
+              tx,
+            ),
       );
       return { status, runId, counters, failedPages: discovery.failedPages, failedCandidates };
     } catch {

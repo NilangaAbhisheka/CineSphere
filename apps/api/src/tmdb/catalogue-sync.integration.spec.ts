@@ -18,6 +18,7 @@ describe('CatalogueSyncService with PostgreSQL', () => {
   const tmdb = new TmdbService(http, new CatalogueRepository(db));
   const sync = new CatalogueSyncService(http, tmdb, repository, tracking);
   const key = 'sync_catalogue_pending_v1';
+  const configKeys = [key, 'sync_watermark_movie', 'sync_watermark_tv'];
   const id = 930000000 + Math.floor(Math.random() * 1000000);
   const ids = [id, id + 1];
   const runIds: string[] = [];
@@ -45,6 +46,7 @@ describe('CatalogueSyncService with PostgreSQL', () => {
     const [target] = await db.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
     expect(target.db).toBe('cinesphere_test');
     expect(await db.systemConfig.findUnique({ where: { key } })).toBeNull();
+    expect(await db.systemConfig.count({ where: { key: { in: configKeys } } })).toBe(0);
     expect(await db.jobLease.findUnique({ where: { leaseName: 'sync_catalogue' } })).toMatchObject({
       status: 'AVAILABLE',
     });
@@ -66,7 +68,7 @@ describe('CatalogueSyncService with PostgreSQL', () => {
     if (!safe) return;
     await db.movie.deleteMany({ where: { tmdbId: { in: ids } } });
     await db.tvShow.deleteMany({ where: { tmdbId: { in: ids } } });
-    await db.systemConfig.deleteMany({ where: { key } });
+    await db.systemConfig.deleteMany({ where: { key: { in: configKeys } } });
     await db.pipelineRun.deleteMany({ where: { id: { in: runIds.splice(0) } } });
   });
   afterAll(async () => db.$disconnect());
@@ -145,6 +147,71 @@ describe('CatalogueSyncService with PostgreSQL', () => {
       counters: { recordsSkipped: 1, recordsInserted: 0 },
     });
     expect(await repository.pending()).toEqual([]);
+  });
+
+  it('resumes a failed release page independently of TV and deduplicates trending hits', async () => {
+    const [row] = await db.$queryRaw<{ day: string }[]>`
+      SELECT to_char((clock_timestamp() AT TIME ZONE 'UTC')::date - 1,'YYYY-MM-DD') AS day`;
+    let fail = true;
+    get.mockImplementation(async (path, params) => {
+      if (path === '/trending/movie/day') return page(id);
+      if (path === '/discover/movie') {
+        if (params?.page === 1) return { ...page(id), total_pages: 2, total_results: 2 };
+        if (fail) throw new Error('interrupted');
+        return { ...page(id + 1), page: 2, total_pages: 2, total_results: 2 };
+      }
+      if (path === '/discover/tv') return page(id);
+      if (path === `/movie/${id + 1}`) return detail(id + 1);
+      if (path === `/movie/${id}` || path === `/tv/${id}`) return detail(id);
+      return page();
+    });
+    expect(await sync.run('SCHEDULED', 2, 'daily')).toMatchObject({
+      status: 'PARTIAL_SUCCESS',
+      counters: { recordsRead: 2, recordsInserted: 2 },
+      failedPages: [{ media: 'movie', feed: 'releases', page: 2, reason: 'request' }],
+    });
+    expect(get).toHaveBeenCalledWith(
+      '/discover/movie',
+      expect.objectContaining({
+        'primary_release_date.gte': row.day,
+        'primary_release_date.lte': row.day,
+        page: 1,
+      }),
+    );
+    expect(get).toHaveBeenCalledWith(
+      '/discover/tv',
+      expect.objectContaining({
+        'first_air_date.gte': row.day,
+        'first_air_date.lte': row.day,
+        page: 1,
+      }),
+    );
+    fail = false;
+    get.mockClear();
+    expect(await sync.run('MANUAL', 2, 'daily')).toMatchObject({
+      status: 'SUCCEEDED',
+      counters: { recordsInserted: 1, recordsSkipped: 1 },
+    });
+    expect(get.mock.calls.filter(([path]) => path.startsWith('/discover/'))).toEqual([
+      [
+        '/discover/movie',
+        expect.objectContaining({ page: 2, 'primary_release_date.gte': row.day }),
+      ],
+    ]);
+  });
+
+  it('bounds release catch-up and reports remaining days even when a day has no titles', async () => {
+    const [row] = await db.$queryRaw<{ day: string }[]>`
+      SELECT to_char((clock_timestamp() AT TIME ZONE 'UTC')::date - 2,'YYYY-MM-DD') AS day`;
+    await db.systemConfig.create({
+      data: { key: 'sync_watermark_movie', value: JSON.stringify({ day: row.day, page: 1 }) },
+    });
+    expect(await sync.run('SCHEDULED', 1, 'daily')).toMatchObject({ status: 'PARTIAL_SUCCESS' });
+    expect(await readRun(runIds[0])).toMatchObject({
+      metadata: { reconciliationStatus: 'RELEASE_BACKLOG', pagesProcessed: 6, pagesFailed: 0 },
+    });
+    expect(await sync.run('MANUAL', 1, 'daily')).toMatchObject({ status: 'SUCCEEDED' });
+    expect(await readRun(runIds[1])).toMatchObject({ metadata: { pagesProcessed: 5 } });
   });
 
   it('never reports a failed sweep as an empty success', async () => {

@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 — Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 is pending.
+**Current phase:** Phase 5 — Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 adds opt-in daily catalogue synchronization.
 
 **What exists & is verified:**
 
@@ -406,9 +406,16 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 - **Stage 5.1 M1-A/M1-B:** Catalogue provenance and metadata-revision schema, 768-dimensional embedding coordination/storage and lease foundations, cutover integrity triggers, provenance-safe catalogue ingestion, and a strictly read-only evidence-validated provenance audit CLI. The owner-supplied audit execution reported 1,999 verified TMDB rows, 1 verified synthetic row, and 3,635 unresolved `UNKNOWN` rows with no database modification.
 - **Stage 5.1 embedding generation:** NestJS runs the pinned offline MPNet CLI, validates 768-dimensional vectors and persists them with lease fencing and pipeline attribution. The development catalogue reached 1,999 active embeddings across 63 runs. Synthetic provenance remains deferred. See [verification and limits](docs/PROJECT_PLAN.md#stage-51-completion).
 
+### Daily catalogue synchronization
+
+The NestJS API can refresh movie and TV headers from daily trending, popular and newly released titles. Automatic writes are disabled by default. To enable an approved deployment, supply a valid `TMDB_READ_ACCESS_TOKEN`, set `CATALOGUE_SYNC_ENABLED=true` and restart the API. The daily time is `CATALOGUE_SYNC_UTC=03:00` (24-hour UTC). `CATALOGUE_SYNC_PAGES_PER_FEED=5` accepts integers from 1 to 500. The API must be running at the scheduled time. Startup does not trigger a run.
+
+Discovery starts with the previous complete UTC day on first use. Later runs resume saved movie and TV release pages, refresh bounded trending and popular feeds, and retry failed titles. The internal service also supports `CatalogueSyncService.run('MANUAL', 5, 'daily')`. Check `pipeline_runs` under `sync_catalogue` for counts and failures. Overlapping calls return `BUSY`.
+
+Existing UNKNOWN and SYNTHETIC records are protected. Changes to embedding inputs mark vectors stale through database triggers. Embedding generation and detailed TV season ingestion remain separate.
+
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Stage 5.2 daily TMDB new-release discovery and `CatalogueSyncService` (deferred from pre-Stage 5.1)
 - Stages 5.3–5.4 similarity precomputation, data-quality checks, and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile
 - Phase 7 optional local LLM integration via Ollama

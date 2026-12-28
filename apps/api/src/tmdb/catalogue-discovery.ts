@@ -4,6 +4,17 @@ import type { RawTmdbSearchResponse } from './tmdb.types.js';
 type Media = 'movie' | 'tv';
 type Feed = 'trending' | 'popular';
 
+export interface ReleaseCursor {
+  day: string;
+  page: number;
+}
+
+export interface ReleaseWindow {
+  through: string;
+  movie: ReleaseCursor;
+  tv: ReleaseCursor;
+}
+
 export function feedPath(media: Media, feed: Feed, window: 'day' | 'week' = 'day'): string {
   return feed === 'trending' ? `/trending/${media}/${window}` : `/${media}/popular`;
 }
@@ -18,7 +29,12 @@ export interface CatalogueDiscovery {
   pagesRead: number;
   duplicates: number;
   invalidRecords: number;
-  failedPages: { media: Media; feed: Feed; page: number; reason: 'request' | 'payload' }[];
+  failedPages: {
+    media: Media;
+    feed: Feed | 'releases';
+    page: number;
+    reason: 'request' | 'payload';
+  }[];
   complete: boolean;
 }
 
@@ -27,6 +43,7 @@ export async function discoverCatalogueCandidates(
   client: TmdbHttpClient,
   pagesPerFeed: number,
   beforePage?: () => Promise<void>,
+  releases?: ReleaseWindow,
 ): Promise<CatalogueDiscovery> {
   if (!Number.isSafeInteger(pagesPerFeed) || pagesPerFeed < 1 || pagesPerFeed > 500) {
     throw new RangeError('pagesPerFeed must be an integer from 1 to 500');
@@ -39,13 +56,28 @@ export async function discoverCatalogueCandidates(
 
   for (const media of ['movie', 'tv'] as const) {
     const seen = new Set<number>();
-    for (const feed of ['trending', 'popular'] as const) {
+    for (const feed of ['trending', 'popular', 'releases'] as const) {
+      if (feed === 'releases' && !releases) continue;
+      const cursor = feed === 'releases' ? releases?.[media] : undefined;
       let lastPage = pagesPerFeed;
-      for (let page = 1; page <= lastPage; page++) {
+      for (let index = 1; index <= lastPage; index++) {
+        if (cursor && releases && cursor.day > releases.through) break;
+        const page = cursor?.page ?? index;
         await beforePage?.();
         let raw: RawTmdbSearchResponse<{ id: number; media_type?: string }>;
         try {
-          raw = await client.get(feedPath(media, feed), { page });
+          if (feed === 'releases') {
+            const field = media === 'movie' ? 'primary_release_date' : 'first_air_date';
+            raw = await client.get(`/discover/${media}`, {
+              page,
+              [`${field}.gte`]: cursor?.day,
+              [`${field}.lte`]: cursor?.day,
+              sort_by: `${field}.asc`,
+              include_adult: false,
+            });
+          } else {
+            raw = await client.get(feedPath(media, feed), { page });
+          }
         } catch {
           failedPages.push({ media, feed, page, reason: 'request' });
           break;
@@ -54,6 +86,7 @@ export async function discoverCatalogueCandidates(
           raw?.page !== page ||
           !Number.isSafeInteger(raw.total_pages) ||
           raw.total_pages < 0 ||
+          (cursor && raw.total_pages > 500) ||
           !Number.isSafeInteger(raw.total_results) ||
           raw.total_results < 0 ||
           !Array.isArray(raw.results) ||
@@ -66,7 +99,8 @@ export async function discoverCatalogueCandidates(
           break;
         }
         pagesRead++;
-        lastPage = Math.min(lastPage, raw.total_pages);
+        if (!cursor) lastPage = Math.min(lastPage, raw.total_pages);
+        const invalidBefore = invalidRecords;
         for (const item of raw.results) {
           if (
             !Number.isInteger(item?.id) ||
@@ -80,6 +114,14 @@ export async function discoverCatalogueCandidates(
           } else {
             seen.add(item.id);
             candidates.push({ media, tmdbId: item.id });
+          }
+        }
+        if (cursor) {
+          if (invalidRecords !== invalidBefore) break;
+          if (page < raw.total_pages) cursor.page++;
+          else {
+            cursor.day = new Date(Date.parse(cursor.day) + 86400000).toISOString().slice(0, 10);
+            cursor.page = 1;
           }
         }
       }

@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { CatalogueScheduler } from './tmdb/catalogue.scheduler.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { TmdbModule } from './tmdb/tmdb.module.js';
@@ -17,6 +19,7 @@ import { ObservabilityModule } from './observability/observability.module.js';
       isGlobal: true,
       envFilePath: ['../../.env', '.env'],
     }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     ObservabilityModule,
     HealthModule,
@@ -28,5 +31,6 @@ import { ObservabilityModule } from './observability/observability.module.js';
     ImportModule,
     ExportModule,
   ],
+  providers: [CatalogueScheduler],
 })
 export class AppModule {}

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
-import type { CatalogueCandidate } from './catalogue-discovery.js';
+import type { CatalogueCandidate, ReleaseCursor, ReleaseWindow } from './catalogue-discovery.js';
 
 export interface SyncLease {
   owner: string;
@@ -10,6 +10,25 @@ export interface SyncLease {
 }
 
 const pendingKey = 'sync_catalogue_pending_v1';
+
+function readCursor(value: string): ReleaseCursor {
+  const cursor: unknown = JSON.parse(value);
+  if (
+    !cursor ||
+    typeof cursor !== 'object' ||
+    !('day' in cursor) ||
+    typeof cursor.day !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(cursor.day) ||
+    new Date(cursor.day).toISOString().slice(0, 10) !== cursor.day ||
+    !('page' in cursor) ||
+    typeof cursor.page !== 'number' ||
+    !Number.isInteger(cursor.page) ||
+    cursor.page < 1 ||
+    cursor.page > 500
+  )
+    throw new Error('INVALID_RELEASE_CURSOR');
+  return { day: cursor.day, page: cursor.page };
+}
 
 // In a transaction the row lock also prevents takeover until the write commits.
 export async function renewSyncLease(
@@ -81,10 +100,33 @@ export class CatalogueSyncRepository {
     return items;
   }
 
+  // Anchor the first complete UTC day before HTTP, even if the first worker crashes.
+  public async releaseWindow(lease: SyncLease): Promise<ReleaseWindow> {
+    return this.prisma.$transaction(async (tx) => {
+      await renewSyncLease(tx, lease);
+      const [row] = await tx.$queryRaw<{ through: string }[]>`
+        SELECT to_char((clock_timestamp() AT TIME ZONE 'UTC')::date - 1, 'YYYY-MM-DD') AS through`;
+      const load = async (key: string): Promise<ReleaseCursor> => {
+        const record = await tx.systemConfig.upsert({
+          where: { key },
+          update: {},
+          create: { key, value: JSON.stringify({ day: row.through, page: 1 }) },
+        });
+        return readCursor(record.value);
+      };
+      return {
+        through: row.through,
+        movie: await load('sync_watermark_movie'),
+        tv: await load('sync_watermark_tv'),
+      };
+    });
+  }
+
   public async checkpoint(
     lease: SyncLease,
     candidates: CatalogueCandidate[],
     complete?: (tx: Prisma.TransactionClient) => Promise<void>,
+    releases?: ReleaseWindow,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await renewSyncLease(tx, lease);
@@ -94,6 +136,15 @@ export class CatalogueSyncRepository {
         create: { key: pendingKey, value },
         update: { value },
       });
+      // Retire a page only in the transaction that saves its IDs for replay.
+      if (releases) {
+        for (const media of ['movie', 'tv'] as const) {
+          await tx.systemConfig.update({
+            where: { key: `sync_watermark_${media}` },
+            data: { value: JSON.stringify(releases[media]) },
+          });
+        }
+      }
       await complete?.(tx);
     });
   }

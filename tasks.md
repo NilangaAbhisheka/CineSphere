@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
 | Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.1 complete)**                                                                                                                   |
-| Current Milestone | Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 is pending. |
+| Current Milestone | Stage 5.1 complete for the approved TMDB scope. The last verified run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 daily sync implemented. |
 | Last Updated      | 2026-12-28                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    █████░░░░░░░░░░░  Stage 5.1 complete, Stage 5.2 pending
+Phase 5  — Recommendation Engine Foundation    █████░░░░░░░░░░░  Stage 5.1 complete, Stage 5.2 implementation
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -74,7 +74,7 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 
 1. ~~**Benchmark Fixture Generation (`catalogue_snapshot_v1.jsonl`):** RESOLVED — Stage 5.0.3-B.2-G seeding and fixture generation completed. Fixture committed at HEAD `55caa62`.~~
 2. **Production Embedding Infrastructure (Stage 5.1):**
-   - **COMPLETE (2026-12-28)** — Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 is pending. The four absent probes and synthetic provenance remain outside the approved scope.
+   - **COMPLETE (2026-12-28)** — Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. The four absent probes and synthetic provenance remain outside the approved scope.
 
 ---
 
@@ -233,8 +233,8 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 - [x] Document endpoints in Swagger/OpenAPI
 - [x] Automated PostgreSQL integration tests for movie and TV ingestion idempotency and concurrency (42/42 passing)
 - [x] Conduct Phase 2B reliability and security audit (secret sanitization in error messages, Bearer-only auth, concurrent transaction timeouts)
-- [ ] Implement background sync for trending and popular content — Deferred to Phase 5 / TD-07 (TMDB data seeding scope)
-- [ ] Implement deduplication of catalogue records across discovery sweeps — Deferred to TD-07
+- [x] Implement opt-in background sync for trending and popular content
+- [x] Deduplicate catalogue records across discovery sweeps by media type and TMDB ID
 
 ### 2.4 Discover API Endpoints (Phase 2C Complete)
 
@@ -787,7 +787,11 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
   - [x] **M4:** Option A lease fencing, 17 promotion invariants and transactional `VectorRepository.embeddings.executeModelCutover` verified on disposable PostgreSQL. Generation approval cannot authorize cutover.
   - [x] **M5:** Bounded, resumable `EmbeddingBatchService` with `PipelineTrackingService` attribution, subprocess cancellation and temporary JSONL cleanup.
   - [x] **M6:** Stage 5.1 verification and documentation sync completed locally on 2026-12-28.
-- [ ] **Stage 5.2 — Daily TMDB Discovery & `CatalogueSyncService`:** Deferred out of Stage 5.1 (`V0.7.9` Section 3)
+- [ ] **Stage 5.2 — Daily TMDB Discovery & `CatalogueSyncService`**
+  - [x] Bounded movie and TV feeds, incremental persistence, protected provenance and trigger-based embedding invalidation.
+  - [x] Lease fencing, pipeline telemetry, recoverable failures and idempotent replay.
+  - [x] Configurable daily UTC scheduling and resumable new-release discovery. See [operator settings](README.md#daily-catalogue-synchronization).
+  - [ ] Publish the scheduling changes and verify GitHub CI. Live development ingestion requires separate approval.
 
 ### ML environment setup
 
