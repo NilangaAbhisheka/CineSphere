@@ -1,0 +1,74 @@
+[
+  {
+    "input": {
+      "mediaId": "parity-movie",
+      "mediaType": "MOVIE",
+      "metadataRevision": 3,
+      "provenance": "TMDB",
+      "title": " Étoile 🎞️　",
+      "originalTitle": "  星 ",
+      "year": 2024,
+      "genres": [" Science Fiction ", " Drama ", "\t"],
+      "cast": [" Zoë ", "李"],
+      "keywords": ["time travel", " space "],
+      "overview": " A café\non Mars. ",
+      "tagline": " "
+    },
+    "text": "[TITLE] Étoile 🎞️ [ORIGINAL_TITLE] 星 [YEAR] 2024 [GENRES] Science Fiction, Drama [CAST] Zoë, 李 [KEYWORDS] time travel, space [OVERVIEW] A café\non Mars.",
+    "usable": true
+  },
+  {
+    "input": {
+      "mediaId": "parity-tv",
+      "mediaType": "TV",
+      "metadataRevision": 2,
+      "provenance": "TMDB",
+      "title": " 北海 ",
+      "originalTitle": null,
+      "year": 2001,
+      "genres": [],
+      "cast": [],
+      "keywords": [],
+      "overview": "Une île.",
+      "tagline": " Au large "
+    },
+    "text": "[TITLE] 北海 [FIRST_AIR_YEAR] 2001 [OVERVIEW] Une île. [TAGLINE] Au large",
+    "usable": true
+  },
+  {
+    "input": {
+      "mediaId": "parity-spaces",
+      "mediaType": "TV",
+      "metadataRevision": 0,
+      "provenance": "TMDB",
+      "title": "   ",
+      "originalTitle": null,
+      "year": null,
+      "genres": [],
+      "cast": [],
+      "keywords": [],
+      "overview": null,
+      "tagline": null
+    },
+    "text": "",
+    "usable": false
+  },
+  {
+    "input": {
+      "mediaId": "parity-sql-space-only",
+      "mediaType": "MOVIE",
+      "metadataRevision": 0,
+      "provenance": "TMDB",
+      "title": "\t",
+      "originalTitle": null,
+      "year": null,
+      "genres": [],
+      "cast": [],
+      "keywords": [],
+      "overview": " ",
+      "tagline": null
+    },
+    "text": "",
+    "usable": true
+  }
+]

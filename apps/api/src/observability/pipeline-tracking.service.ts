@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PipelineRunStatus, PipelineTriggerType } from '@prisma/client';
+import { PipelineRunStatus, PipelineTriggerType, Prisma } from '@prisma/client';
 import { isUUID } from 'class-validator';
+import { EMBEDDING_MODEL_NAME, EMBEDDING_MODEL_VERSION } from '@cinesphere/shared';
 import { PrismaService } from '../database/prisma.service.js';
 import {
   ALLOWED_METADATA_KEYS,
@@ -53,6 +54,9 @@ const NUMERIC_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
   'validationErrorCount',
   'dimensions',
   'batchSize',
+  'maxCandidates',
+  'selectedCount',
+  'deferredAtSelection',
   'batchesSucceeded',
   'batchesFailed',
   'pagesProcessed',
@@ -75,6 +79,9 @@ const STRING_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
   'backfillRunId',
   'executionMode',
   'reconciliationStatus',
+  'completionScope',
+  'selectionCursor',
+  'selectionLeaseToken',
 ]);
 
 export class HeartbeatThrottler {
@@ -118,6 +125,63 @@ export class PipelineTrackingService {
   private readonly logger = new Logger(PipelineTrackingService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Caller holds the embedding lease/coordination fence. Failed runs still advance rotation. */
+  public async readEmbeddingSelectionCursor(
+    tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  ): Promise<string | null> {
+    const rows = await tx.$queryRaw<Array<{ cursor: string }>>`
+      SELECT metadata->>'selectionCursor' AS cursor FROM pipeline_runs
+      WHERE pipeline_name='ml_embedding_generation'
+        AND metadata->>'modelName'=${EMBEDDING_MODEL_NAME}
+        AND metadata->>'modelRevision'=${EMBEDDING_MODEL_VERSION}
+        AND metadata->>'dimensions'='768'
+        AND metadata->>'selectionLeaseToken' ~ '^[1-9][0-9]*$'
+        AND metadata->>'selectionCursor' IS NOT NULL
+      ORDER BY (metadata->>'selectionLeaseToken')::numeric DESC LIMIT 1`;
+    const cursor = rows[0]?.cursor ?? null;
+    if (
+      cursor !== null &&
+      !/^(MOVIE|TV):[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(cursor)
+    )
+      throw new Error('INVALID_SELECTION_CURSOR');
+    return cursor;
+  }
+
+  /** Strict transactional journal: failure aborts selection before inference starts. */
+  public async recordEmbeddingSelection(
+    runId: string,
+    token: bigint,
+    cursor: string,
+    selected: number,
+    deferred: number,
+    tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  ): Promise<void> {
+    if (
+      !isUUID(runId, '4') ||
+      token < 1n ||
+      !/^(MOVIE|TV):[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(cursor) ||
+      !Number.isSafeInteger(selected) ||
+      selected < 1 ||
+      selected > 32 ||
+      !Number.isSafeInteger(deferred) ||
+      deferred < 0
+    )
+      throw new Error('INVALID_SELECTION_METADATA');
+    const metadata = JSON.stringify({
+      selectionCursor: cursor,
+      selectionLeaseToken: token.toString(),
+      selectedCount: selected,
+      deferredAtSelection: deferred,
+      completionScope: 'cohort',
+    });
+    const affected = await tx.$executeRaw`
+      UPDATE pipeline_runs SET metadata=COALESCE(metadata,'{}'::jsonb) || ${metadata}::jsonb, updated_at=clock_timestamp()
+      WHERE id=${runId}::uuid AND pipeline_name='ml_embedding_generation' AND status='RUNNING'
+        AND NOT (COALESCE(metadata,'{}'::jsonb) ? 'selectionLeaseToken')
+        AND octet_length((COALESCE(metadata,'{}'::jsonb) || ${metadata}::jsonb)::text) <= ${MAX_METADATA_BYTES}`;
+    if (affected !== 1) throw new Error('TELEMETRY_SELECTION_MISMATCH');
+  }
 
   public async startRun(input: StartRunInput): Promise<string | null> {
     const pipelineName = this.normalizePipelineName(input.pipelineName);
@@ -167,7 +231,11 @@ export class PipelineTrackingService {
     }
   }
 
-  public async completeRun(runId: string | null, input: CompleteRunInput = {}): Promise<void> {
+  public async completeRun(
+    runId: string | null,
+    input: CompleteRunInput = {},
+    transaction?: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  ): Promise<void> {
     if (!runId || !isUUID(runId, '4')) {
       if (runId !== null) {
         this.logger.warn('Ignored completeRun call with invalid runId UUID.');
@@ -190,8 +258,9 @@ export class PipelineTrackingService {
     const sanitizedMeta = this.sanitizeMetadata(input.metadata);
     const metadataJson = sanitizedMeta ? JSON.stringify(sanitizedMeta) : null;
 
+    const executor = transaction ?? this.prisma;
     try {
-      const affected = await this.prisma.$executeRaw`
+      const affected = await executor.$executeRaw`
         UPDATE "pipeline_runs"
         SET
           "status" = ${status}::"PipelineRunStatus",
@@ -212,6 +281,7 @@ export class PipelineTrackingService {
           AND "status" = 'RUNNING'::"PipelineRunStatus"
       `;
 
+      if (transaction && affected !== 1) throw new Error('TELEMETRY_TERMINAL_MISMATCH');
       if (affected === 0) {
         this.logger.warn(
           `Skipped completeRun for run ${runId}: record not found or already finalized.`,
@@ -221,6 +291,7 @@ export class PipelineTrackingService {
       this.logger.error(
         `Failed to complete pipeline run ${runId}: ${this.describeSafeInternalError(error)}`,
       );
+      if (transaction) throw new Error('TELEMETRY_TERMINAL_MISMATCH');
     }
   }
 

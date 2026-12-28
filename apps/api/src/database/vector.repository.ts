@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from './prisma.service.js';
 import { VectorExtensionStatus, VectorValidationResult } from '@cinesphere/shared';
+import { VectorEmbeddingRepository } from './vector-embedding.repository.js';
 
 interface ExtensionRow {
   name: string;
@@ -16,7 +17,11 @@ interface DistanceRow {
 export class VectorRepository {
   private readonly logger = new Logger(VectorRepository.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  readonly embeddings: VectorEmbeddingRepository;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.embeddings = new VectorEmbeddingRepository(prisma);
+  }
 
   /**
    * Serialize a number array into pgvector literal format: '[0.1, 0.2, 0.3]'.
