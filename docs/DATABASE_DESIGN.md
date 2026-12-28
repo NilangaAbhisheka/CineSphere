@@ -600,7 +600,9 @@ The 33 lifecycle and 34 taxonomy PostgreSQL cases passed on two separately verif
 
 ### 3.17 MediaSimilarity
 
-**Purpose:** Precomputed top-N cosine similarity neighbours for each media item. Avoids full table scans for similarity lookups.
+**Planned storage:** Precomputed top-N cosine similarity neighbours for each media item. The logical fields below describe the proposed cache. There is no deployed similarity table yet.
+
+**Implemented computation:** `VectorRepository.computeSimilarityBatch` uses exact pgvector cosine distance in a read-only, repeatable-read transaction. Both endpoints must have a completed, active, non-stale embedding for the accepted model, matching the TMDB parent's revision and canonical input hash. Results identify each endpoint by media type, media UUID and embedding UUID. Ties use stable movie then TV UUID ordering. Each batch revalidates the catalogue, so the continuation cursor alone does not guarantee a single snapshot across a refresh.
 
 | Field | Type | Notes |
 
@@ -612,7 +614,7 @@ The 33 lifecycle and 34 taxonomy PostgreSQL cases passed on two separately verif
 
 | `targetMediaId` | `UUID` FK → `Media.id` | |
 
-| `cosineSimilarity` | `FLOAT` | Cosine similarity score (0–1) |
+| `cosineSimilarity` | `FLOAT` | Raw cosine similarity (−1 to 1), before any recommendation scoring |
 
 | `rank` | `INTEGER` | Neighbour rank (1 = most similar) |
 

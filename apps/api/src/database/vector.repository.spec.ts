@@ -134,4 +134,21 @@ describe('VectorRepository', () => {
       expect(repository.distanceToSimilarity(Infinity)).toBe(0);
     });
   });
+
+  it.each([
+    ['not-a-uuid', 32, 20],
+    [null, 0, 20],
+    [null, 129, 20],
+    [null, 1.5, 20],
+    [null, 32, 0],
+    [null, 32, 101],
+    [null, 32, NaN],
+  ] as const)(
+    'rejects invalid similarity bounds before database access (%s, %s, %s)',
+    async (after, take, topN) => {
+      await expect(repository.computeSimilarityBatch(after, take, topN)).rejects.toThrow(
+        'INVALID_SIMILARITY_BATCH',
+      );
+    },
+  );
 });

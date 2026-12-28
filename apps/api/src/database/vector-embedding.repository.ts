@@ -36,6 +36,13 @@ export interface EmbeddingCandidate {
   category: EligibilityCategory;
 }
 type Tx = Prisma.TransactionClient;
+export interface SimilarityTitle {
+  mediaType: EmbeddingInput['mediaType'];
+  mediaId: string;
+  embeddingId: string;
+  metadataRevision: number;
+  contentHash: string;
+}
 const inputRelations = {
   genres: true,
   keywords: true,
@@ -341,6 +348,73 @@ export class VectorEmbeddingRepository {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30000 },
     );
+  }
+
+  /** Recheck canonical inputs in the caller's snapshot without transferring vectors to Node. */
+  public async similarityTitles(tx: Tx): Promise<SimilarityTitle[]> {
+    const model = await tx.embeddingCoordination.findUnique({ where: { id: 1 } });
+    if (
+      !model ||
+      model.cutoverInProgress ||
+      model.activeModelName !== EMBEDDING_MODEL_NAME ||
+      model.activeModelVersion !== EMBEDDING_MODEL_VERSION ||
+      model.activeDimensions !== EMBEDDING_DIMENSIONS
+    ) {
+      throw new Error('SIMILARITY_MODEL_UNAVAILABLE');
+    }
+    const active = await tx.mediaEmbedding.findMany({
+      where: {
+        lifecycleStage: 'ACTIVE',
+        status: 'COMPLETED',
+        embeddingStale: false,
+        modelName: EMBEDDING_MODEL_NAME,
+        modelVersion: EMBEDDING_MODEL_VERSION,
+        dimensions: EMBEDDING_DIMENSIONS,
+      },
+      select: {
+        id: true,
+        movieId: true,
+        tvShowId: true,
+        metadataRevision: true,
+        contentHash: true,
+      },
+      orderBy: { id: 'asc' },
+    });
+    const valid = new Map<string, SimilarityTitle>();
+    for (const mediaType of ['MOVIE', 'TV'] as const) {
+      const byParent = new Map<string, (typeof active)[number]>();
+      for (const vector of active) {
+        const id = mediaType === 'MOVIE' ? vector.movieId : vector.tvShowId;
+        if (!id) continue;
+        if (byParent.has(id)) throw new Error('DUPLICATE_ACTIVE_EMBEDDING');
+        byParent.set(id, vector);
+      }
+      const ids = [...byParent.keys()];
+      for (let i = 0; i < ids.length; i += 128) {
+        const args = { where: { id: { in: ids.slice(i, i + 128) } }, include: inputRelations };
+        const rows =
+          mediaType === 'MOVIE' ? await tx.movie.findMany(args) : await tx.tvShow.findMany(args);
+        for (const row of rows) {
+          const vector = byParent.get(row.id);
+          if (
+            !vector ||
+            row.provenance !== 'TMDB' ||
+            row.metadataRevision !== vector.metadataRevision
+          )
+            continue;
+          const input = this.toInput(row);
+          if (!hasUsableMetadata(input) || contentHash(input) !== vector.contentHash) continue;
+          valid.set(vector.id, {
+            mediaType,
+            mediaId: row.id,
+            embeddingId: vector.id,
+            metadataRevision: row.metadataRevision,
+            contentHash: vector.contentHash,
+          });
+        }
+      }
+    }
+    return active.flatMap((vector) => valid.get(vector.id) ?? []);
   }
 
   private async category(tx: Tx, input: EmbeddingInput): Promise<EligibilityCategory> {

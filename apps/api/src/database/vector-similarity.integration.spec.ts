@@ -1,0 +1,172 @@
+import { randomUUID } from 'node:crypto';
+import {
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_MODEL_NAME,
+  EMBEDDING_MODEL_VERSION,
+  EmbeddingInput,
+} from '@cinesphere/shared';
+import { contentHash } from '../embeddings/canonical-text.js';
+import { PrismaService } from './prisma.service.js';
+import { VectorRepository } from './vector.repository.js';
+
+describe('exact pgvector similarity', () => {
+  const url = process.env.CINESPHERE_E2E_DATABASE_URL || process.env.DATABASE_URL;
+  if (!url || new URL(url).pathname !== '/cinesphere_test')
+    throw new Error('Requires cinesphere_test');
+  const db = new PrismaService();
+  const repository = new VectorRepository(db);
+  const movies: string[] = [];
+  const shows: string[] = [];
+  let tmdbId = 960000000 + Math.floor(Math.random() * 1000000);
+
+  beforeAll(async () => {
+    const [row] = await db.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
+    expect(row.db).toBe('cinesphere_test');
+    expect(await db.mediaEmbedding.count({ where: { lifecycleStage: 'ACTIVE' } })).toBe(0);
+  });
+
+  afterEach(async () => {
+    await db.movie.deleteMany({ where: { id: { in: movies.splice(0) } } });
+    await db.tvShow.deleteMany({ where: { id: { in: shows.splice(0) } } });
+  });
+  afterAll(async () => db.$disconnect());
+
+  async function fixture(
+    mediaType: EmbeddingInput['mediaType'],
+    x: number,
+    y: number,
+    options: {
+      id?: string;
+      provenance?: EmbeddingInput['provenance'];
+      overview?: string;
+      stale?: boolean;
+      revision?: number;
+      hash?: string;
+      version?: string;
+      stage?: string;
+    } = {},
+  ): Promise<string> {
+    const id = options.id ?? randomUUID();
+    const title = 'Similarity fixture';
+    const overview = options.overview ?? 'Synthetic geometry';
+    const provenance = options.provenance ?? 'TMDB';
+    const data = { id, tmdbId: ++tmdbId, overview, provenance };
+    if (mediaType === 'MOVIE') {
+      await db.movie.create({ data: { ...data, title } });
+      movies.push(id);
+    } else {
+      await db.tvShow.create({ data: { ...data, name: title } });
+      shows.push(id);
+    }
+    const hash = contentHash({
+      mediaType,
+      mediaId: id,
+      metadataRevision: 0,
+      title,
+      overview,
+      provenance,
+      genres: [],
+      keywords: [],
+      cast: [],
+      originalTitle: null,
+      tagline: null,
+      year: null,
+    });
+    const vector = JSON.stringify([x, y, ...Array(EMBEDDING_DIMENSIONS - 2).fill(0)]);
+    await db.$executeRaw`INSERT INTO media_embeddings
+      (movie_id,tv_show_id,embedding,model_name,model_version,dimensions,content_hash,
+       metadata_revision,lifecycle_stage,status,embedding_stale,generated_at)
+      VALUES (${mediaType === 'MOVIE' ? id : null}::uuid,${mediaType === 'TV' ? id : null}::uuid,
+        ${vector}::vector,${EMBEDDING_MODEL_NAME},${options.version ?? EMBEDDING_MODEL_VERSION},
+        ${EMBEDDING_DIMENSIONS},${options.hash ?? hash},${options.revision ?? 0},
+        ${options.stage ?? 'ACTIVE'},'COMPLETED',${options.stale ?? false},clock_timestamp())`;
+    return id;
+  }
+
+  it('defaults to 20 distinct neighbours per source and resolves ties identically across runs', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 22; i++) ids.push(await fixture('MOVIE', 1, 0));
+    ids.sort();
+    const first = await repository.computeSimilarityBatch();
+    expect(first.results).toHaveLength(22);
+    for (const { source, neighbours } of first.results) {
+      expect(neighbours.map((n) => n.target.mediaId)).toEqual(
+        ids.filter((id) => id !== source.mediaId).slice(0, 20),
+      );
+    }
+    expect(await repository.computeSimilarityBatch()).toEqual(first);
+  });
+
+  it('handles zero or one eligible title without manufacturing pairs', async () => {
+    expect(await repository.computeSimilarityBatch()).toEqual({
+      eligibleCount: 0,
+      nextAfter: null,
+      results: [],
+    });
+    const id = await fixture('MOVIE', 1, 0);
+    expect(await repository.computeSimilarityBatch()).toMatchObject({
+      eligibleCount: 1,
+      nextAfter: null,
+      results: [{ source: { mediaId: id }, neighbours: [] }],
+    });
+  });
+
+  it('ranks across types, excludes self, breaks ties by stable identity and pages without overlap', async () => {
+    const id = await fixture('MOVIE', 1, 0);
+    await fixture('TV', 1, 0, { id });
+    const tied = [await fixture('MOVIE', 0.8, 0.6), await fixture('MOVIE', 0.8, 0.6)].sort();
+    const orthogonal = await fixture('TV', 0, 1);
+    const opposite = await fixture('MOVIE', -1, 0);
+    const all = await repository.computeSimilarityBatch();
+    expect(all.eligibleCount).toBe(6);
+    const source = all.results.find(
+      (r) => r.source.mediaType === 'MOVIE' && r.source.mediaId === id,
+    )!;
+    expect(source.neighbours.map((n) => n.target.mediaId)).toEqual([
+      id,
+      ...tied,
+      orthogonal,
+      opposite,
+    ]);
+    expect(source.neighbours[0].target.mediaType).toBe('TV');
+    expect(source.neighbours.map((n) => n.rank)).toEqual([1, 2, 3, 4, 5]);
+    expect(source.neighbours.map((n) => n.cosineSimilarity)).toEqual([
+      1,
+      expect.closeTo(0.8),
+      expect.closeTo(0.8),
+      0,
+      -1,
+    ]);
+    const first = await repository.computeSimilarityBatch(null, 3, 2);
+    expect(first.nextAfter).toBe(first.results[2].source.embeddingId);
+    const second = await repository.computeSimilarityBatch(first.nextAfter, 3, 2);
+    expect(second.nextAfter).toBeNull();
+    expect([...first.results, ...second.results]).toEqual(
+      all.results.map((r) => ({ ...r, neighbours: r.neighbours.slice(0, 2) })),
+    );
+  });
+
+  it('filters both sides by current canonical input, provenance, revision, model and lifecycle', async () => {
+    const movie = await fixture('MOVIE', 1, 0);
+    const show = await fixture('TV', 0, 1);
+    await fixture('MOVIE', 1, 0, { provenance: 'UNKNOWN' });
+    await fixture('TV', 1, 0, { provenance: 'SYNTHETIC' });
+    await fixture('MOVIE', 1, 0, { overview: '  ' });
+    await fixture('MOVIE', 1, 0, { stale: true });
+    await fixture('TV', 1, 0, { revision: 1 });
+    await fixture('MOVIE', 1, 0, { hash: '0'.repeat(64) });
+    await fixture('TV', 1, 0, { version: 'different' });
+    await fixture('MOVIE', 1, 0, { stage: 'STAGED' });
+    await fixture('TV', 1, 0, { stage: 'HISTORICAL' });
+    const batch = await repository.computeSimilarityBatch();
+    expect(batch.eligibleCount).toBe(2);
+    expect(batch.results.map((r) => r.neighbours[0].target.mediaId).sort()).toEqual(
+      [movie, show].sort(),
+    );
+    await db.tvShow.update({ where: { id: show }, data: { overview: 'Changed' } });
+    expect(await repository.computeSimilarityBatch()).toMatchObject({
+      eligibleCount: 1,
+      results: [{ source: { mediaId: movie }, neighbours: [] }],
+    });
+  });
+});

@@ -11,8 +11,8 @@
 | Project           | CineSphere                                                                                                                                                                            |
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.1 complete)**                                                                                                                   |
-| Current Milestone | Stage 5.1 complete for the approved TMDB scope. The last verified run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 daily sync implemented. |
+| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.2 complete)**                                                                                                                   |
+| Current Milestone | Stages 5.1 and 5.2 complete for the approved scope. Stage 5.3 similarity computation is in progress. Durable top-20 persistence, refresh tooling and semantic acceptance are pending. |
 | Last Updated      | 2026-12-28                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    █████░░░░░░░░░░░  Stage 5.1 complete, Stage 5.2 implementation
+Phase 5  — Recommendation Engine Foundation    ██████░░░░░░░░░░  Stages 5.1–5.2 complete, Stage 5.3 in progress
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -787,11 +787,11 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
   - [x] **M4:** Option A lease fencing, 17 promotion invariants and transactional `VectorRepository.embeddings.executeModelCutover` verified on disposable PostgreSQL. Generation approval cannot authorize cutover.
   - [x] **M5:** Bounded, resumable `EmbeddingBatchService` with `PipelineTrackingService` attribution, subprocess cancellation and temporary JSONL cleanup.
   - [x] **M6:** Stage 5.1 verification and documentation sync completed locally on 2026-12-28.
-- [ ] **Stage 5.2 — Daily TMDB Discovery & `CatalogueSyncService`**
+- [x] **Stage 5.2 — Daily TMDB Discovery & `CatalogueSyncService`**
   - [x] Bounded movie and TV feeds, incremental persistence, protected provenance and trigger-based embedding invalidation.
   - [x] Lease fencing, pipeline telemetry, recoverable failures and idempotent replay.
   - [x] Configurable daily UTC scheduling and resumable new-release discovery. See [operator settings](README.md#daily-catalogue-synchronization).
-  - [ ] Publish the scheduling changes and verify GitHub CI. Live development ingestion requires separate approval.
+  - [x] Published in `27936d6`. [GitHub CI passed](https://github.com/NilangaAbhisheka/CineSphere/actions/runs/52334274664), including 407 integration tests and 39 Playwright tests. Live development ingestion remains opt-in and requires separate approval.
 
 ### ML environment setup
 
@@ -810,7 +810,7 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 
 ### 5.3 Similarity Computation
 
-- [ ] Implement cosine similarity computation using high-dimensional embeddings
+- [x] Implement exact cosine similarity using current, verified 768-dimensional embeddings. `VectorRepository.computeSimilarityBatch` returns up to 20 neighbours by default across movies and TV, excluding the source. Each read-only batch has its own snapshot.
 - [ ] Precompute top-N nearest neighbours per item
 - [ ] Store precomputed similarity relationships
 - [ ] Implement similarity refresh script
