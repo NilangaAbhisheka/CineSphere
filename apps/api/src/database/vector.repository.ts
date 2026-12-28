@@ -59,46 +59,148 @@ export class VectorRepository {
           after === null ? 0 : titles.findIndex((t) => t.embeddingId > after.toLowerCase());
         const sources = start < 0 ? [] : titles.slice(start, start + take);
         if (!sources.length) return { eligibleCount: titles.length, nextAfter: null, results: [] };
-        const byId = new Map(titles.map((t) => [t.embeddingId, t]));
-        // Materialize the eligible pool so an approximate index cannot change exact ranks.
-        const pairs = await tx.$queryRaw<
-          { sourceId: string; targetId: string; distance: number }[]
-        >`
-        WITH pool AS MATERIALIZED (
-          SELECT id, embedding, movie_id, tv_show_id FROM media_embeddings
-          WHERE id = ANY(${[...byId.keys()]}::uuid[])
-        )
-        SELECT s.id AS "sourceId", n.id AS "targetId", n.distance
-        FROM pool s CROSS JOIN LATERAL (
-          SELECT t.id, t.embedding <=> s.embedding AS distance, t.movie_id, t.tv_show_id
-          FROM pool t WHERE t.id <> s.id
-          ORDER BY distance, t.movie_id NULLS LAST, t.tv_show_id
-          LIMIT ${topN}
-        ) n
-        WHERE s.id = ANY(${sources.map((t) => t.embeddingId)}::uuid[])
-        ORDER BY s.id, n.distance, n.movie_id NULLS LAST, n.tv_show_id`;
-        const results: SimilarityBatch['results'] = sources.map((source) => ({
-          source,
-          neighbours: [],
-        }));
-        const groups = new Map(results.map((group) => [group.source.embeddingId, group]));
-        for (const pair of pairs) {
-          const group = groups.get(pair.sourceId);
-          const target = byId.get(pair.targetId);
-          if (!group || !target || !Number.isFinite(pair.distance))
-            throw new Error('INVALID_SIMILARITY_RESULT');
-          group.neighbours.push({
-            target,
-            rank: group.neighbours.length + 1,
-            cosineSimilarity: this.distanceToSimilarity(pair.distance),
-          });
-        }
+        const results = await this.rankSources(tx, titles, sources, topN);
         const nextAfter =
           start + sources.length < titles.length ? sources[sources.length - 1].embeddingId : null;
         return { eligibleCount: titles.length, nextAfter, results };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
     );
+  }
+
+  /** Publish one consistent snapshot. Only refresh writers exclude each other. */
+  public async refreshSimilarities(): Promise<{
+    eligibleCount: number;
+    recomputed: number;
+    reranked: number;
+    replaced: number;
+    removedEdges: number;
+  }> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`LOCK TABLE media_similarities IN SHARE ROW EXCLUSIVE MODE NOWAIT`;
+        const titles = await this.embeddings.similarityTitles(tx);
+        const ids = titles.map((t) => t.embeddingId);
+        const removedEdges = await tx.$executeRaw`DELETE FROM media_similarities
+        WHERE NOT (source_id = ANY(${ids}::uuid[])) OR NOT (target_id = ANY(${ids}::uuid[]))`;
+        const previous = await tx.$queryRaw<
+          { source: string; target: string; rank: number; score: number }[]
+        >`
+        SELECT source_id AS source,target_id AS target,rank,cosine_similarity AS score
+        FROM media_similarities ORDER BY source_id,rank`;
+        const cache = new Map<string, typeof previous>();
+        for (const edge of previous) {
+          const group = cache.get(edge.source) ?? [];
+          group.push(edge);
+          cache.set(edge.source, group);
+        }
+
+        // Missing targets require a full refill. For intact lists only new embeddings
+        // can outrank a surviving neighbour, including on the reverse side of an edge.
+        const limit = Math.min(20, Math.max(0, titles.length - 1));
+        const additions = ids.filter((id) => !cache.has(id));
+        const refill: SimilarityTitle[] = [];
+        const revisit: SimilarityTitle[] = [];
+        for (const title of titles) {
+          const rows = cache.get(title.embeddingId) ?? [];
+          if (rows.length !== limit || rows.some((r, i) => r.rank !== i + 1)) refill.push(title);
+          else if (limit && additions.length) revisit.push(title);
+        }
+        let replaced = 0;
+        for (const group of [refill, revisit]) {
+          for (let i = 0; i < group.length; i += 128) {
+            const results = await this.rankSources(
+              tx,
+              titles,
+              group.slice(i, i + 128),
+              20,
+              group === revisit ? additions : undefined,
+            );
+            const changed = results.filter(({ source, neighbours }) => {
+              if (neighbours.length !== limit) throw new Error('INCOMPLETE_SIMILARITY_RESULT');
+              const old = cache.get(source.embeddingId) ?? [];
+              return (
+                old.length !== limit ||
+                neighbours.some(
+                  (n, index) =>
+                    old[index].target !== n.target.embeddingId ||
+                    old[index].rank !== n.rank ||
+                    old[index].score !== n.cosineSimilarity,
+                )
+              );
+            });
+            if (!changed.length) continue;
+            await tx.$executeRaw`DELETE FROM media_similarities WHERE source_id=ANY(${changed.map((r) => r.source.embeddingId)}::uuid[])`;
+            const values = changed.flatMap(({ source, neighbours }) =>
+              neighbours.map(
+                (n) =>
+                  Prisma.sql`(${source.embeddingId}::uuid,${n.target.embeddingId}::uuid,${n.rank},${n.cosineSimilarity})`,
+              ),
+            );
+            if (values.length)
+              await tx.$executeRaw`INSERT INTO media_similarities(source_id,target_id,rank,cosine_similarity) VALUES ${Prisma.join(values)}`;
+            replaced += changed.length;
+          }
+        }
+        return {
+          eligibleCount: titles.length,
+          recomputed: refill.length,
+          reranked: revisit.length,
+          replaced,
+          removedEdges,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120000 },
+    );
+  }
+
+  private async rankSources(
+    tx: Prisma.TransactionClient,
+    titles: SimilarityTitle[],
+    sources: SimilarityTitle[],
+    topN: number,
+    additions?: string[],
+  ): Promise<SimilarityBatch['results']> {
+    const cached = additions
+      ? Prisma.sql`, ARRAY(SELECT target_id FROM media_similarities WHERE source_id=p.id) AS cached`
+      : Prisma.empty;
+    const filter = additions
+      ? Prisma.sql`AND (t.id=ANY(s.cached) OR t.id=ANY(${additions}::uuid[]))`
+      : Prisma.empty;
+    const byId = new Map(titles.map((t) => [t.embeddingId, t]));
+    // Materialize the eligible pool so an approximate index cannot change exact ranks.
+    const pairs = await tx.$queryRaw<{ sourceId: string; targetId: string; distance: number }[]>`
+        WITH pool AS MATERIALIZED (
+          SELECT id, embedding, movie_id, tv_show_id FROM media_embeddings
+          WHERE id = ANY(${[...byId.keys()]}::uuid[])
+        ), sources AS MATERIALIZED (
+          SELECT p.* ${cached} FROM pool p WHERE p.id = ANY(${sources.map((t) => t.embeddingId)}::uuid[])
+        )
+        SELECT s.id AS "sourceId", n.id AS "targetId", n.distance
+        FROM sources s CROSS JOIN LATERAL (
+          SELECT t.id, t.embedding <=> s.embedding AS distance, t.movie_id, t.tv_show_id
+          FROM pool t WHERE t.id <> s.id ${filter}
+          ORDER BY distance, t.movie_id NULLS LAST, t.tv_show_id
+          LIMIT ${topN}
+        ) n
+        ORDER BY s.id, n.distance, n.movie_id NULLS LAST, n.tv_show_id`;
+    const results: SimilarityBatch['results'] = sources.map((source) => ({
+      source,
+      neighbours: [],
+    }));
+    const groups = new Map(results.map((group) => [group.source.embeddingId, group]));
+    for (const pair of pairs) {
+      const group = groups.get(pair.sourceId);
+      const target = byId.get(pair.targetId);
+      if (!group || !target || !Number.isFinite(pair.distance))
+        throw new Error('INVALID_SIMILARITY_RESULT');
+      group.neighbours.push({
+        target,
+        rank: group.neighbours.length + 1,
+        cosineSimilarity: this.distanceToSimilarity(pair.distance),
+      });
+    }
+    return results;
   }
 
   /**

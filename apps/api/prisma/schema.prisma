@@ -416,6 +416,8 @@ model JobLease {
 }
 
 model MediaEmbedding {
+  neighbours       MediaSimilarity[]           @relation("SimilaritySource")
+  incoming         MediaSimilarity[]           @relation("SimilarityTarget")
   generationRunId  String?                     @map("generation_run_id") @db.Uuid
   generationRun    PipelineRun?                @relation(fields: [generationRunId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "media_embeddings_generation_run_fkey")
   id               String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -437,4 +439,19 @@ model MediaEmbedding {
   updatedAt        DateTime                    @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   @@map("media_embeddings")
+}
+
+model MediaSimilarity {
+  sourceId         String         @map("source_id") @db.Uuid
+  targetId         String         @map("target_id") @db.Uuid
+  source           MediaEmbedding @relation("SimilaritySource", fields: [sourceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  target           MediaEmbedding @relation("SimilarityTarget", fields: [targetId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  rank             Int
+  cosineSimilarity Float          @map("cosine_similarity")
+  computedAt       DateTime       @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  @@id([sourceId, targetId])
+  @@unique([sourceId, rank])
+  @@index([targetId])
+  @@map("media_similarities")
 }

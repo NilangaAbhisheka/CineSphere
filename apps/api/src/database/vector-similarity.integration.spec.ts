@@ -23,6 +23,7 @@ describe('exact pgvector similarity', () => {
     const [row] = await db.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
     expect(row.db).toBe('cinesphere_test');
     expect(await db.mediaEmbedding.count({ where: { lifecycleStage: 'ACTIVE' } })).toBe(0);
+    expect(await db.$queryRaw`SELECT 1 FROM media_similarities LIMIT 1`).toEqual([]);
   });
 
   afterEach(async () => {
@@ -82,6 +83,89 @@ describe('exact pgvector similarity', () => {
         ${options.stage ?? 'ACTIVE'},'COMPLETED',${options.stale ?? false},clock_timestamp())`;
     return id;
   }
+
+  const stored = async (): Promise<unknown[]> => db.$queryRaw`
+    SELECT source_id AS source, target_id AS target, rank, cosine_similarity AS score
+    FROM media_similarities ORDER BY source_id, rank`;
+
+  async function expectExactCache(): Promise<void> {
+    const batch = await repository.computeSimilarityBatch();
+    expect(batch.nextAfter).toBeNull();
+    expect(await stored()).toEqual(
+      batch.results.flatMap(({ source, neighbours }) =>
+        neighbours.map((n) => ({
+          source: source.embeddingId,
+          target: n.target.embeddingId,
+          rank: n.rank,
+          score: n.cosineSimilarity,
+        })),
+      ),
+    );
+  }
+
+  it('persists exact lists, reranks reverse neighbours on insertion and refills on staleness', async () => {
+    await fixture('MOVIE', 1, 0);
+    for (let i = 0; i < 20; i++) await fixture('TV', 0, 1);
+    expect(await repository.refreshSimilarities()).toMatchObject({ recomputed: 21, replaced: 21 });
+    await expectExactCache();
+    expect(await repository.refreshSimilarities()).toEqual({
+      eligibleCount: 21,
+      recomputed: 0,
+      reranked: 0,
+      replaced: 0,
+      removedEdges: 0,
+    });
+    const added = await fixture('TV', 0.8, 0.6);
+    expect(await repository.refreshSimilarities()).toMatchObject({
+      recomputed: 1,
+      reranked: 21,
+      replaced: 22,
+    });
+    await expectExactCache();
+    await db.tvShow.update({ where: { id: added }, data: { overview: 'Edited' } });
+    expect(await repository.refreshSimilarities()).toMatchObject({
+      eligibleCount: 21,
+      recomputed: 21,
+      removedEdges: 41,
+    });
+    await expectExactCache();
+  });
+
+  it('rolls back a rejected replacement and can resume from committed lists', async () => {
+    await fixture('MOVIE', 1, 0);
+    await fixture('TV', -1, 0);
+    await repository.refreshSimilarities();
+    const before = await stored();
+    await fixture('TV', 0, 1);
+    const invalid = jest.spyOn(repository, 'distanceToSimilarity').mockReturnValueOnce(2);
+    try {
+      await expect(repository.refreshSimilarities()).rejects.toMatchObject({
+        code: 'P2010',
+        meta: { code: '23514' },
+      });
+    } finally {
+      invalid.mockRestore();
+    }
+    expect(await stored()).toEqual(before);
+    await repository.refreshSimilarities();
+    await expectExactCache();
+  });
+
+  it('clears invalid endpoints even when the eligible pool becomes empty', async () => {
+    const id = await fixture('MOVIE', 1, 0);
+    await repository.refreshSimilarities();
+    expect(await stored()).toEqual([]);
+    await fixture('TV', -1, 0, { id });
+    await repository.refreshSimilarities();
+    expect(await stored()).toHaveLength(2);
+    await db.movie.update({ where: { id }, data: { overview: 'Changed' } });
+    await db.tvShow.update({ where: { id }, data: { overview: 'Changed' } });
+    expect(await repository.refreshSimilarities()).toMatchObject({
+      eligibleCount: 0,
+      removedEdges: 2,
+    });
+    expect(await stored()).toEqual([]);
+  });
 
   it('defaults to 20 distinct neighbours per source and resolves ties identically across runs', async () => {
     const ids: string[] = [];

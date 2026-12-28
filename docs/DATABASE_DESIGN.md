@@ -45,7 +45,7 @@
 | `SeasonRating`             | Per-season rating: unique (libraryEntryId, seasonId), rating (1.0–10.0 half-step).                    | Implemented (Phase 3)   |
 | `PipelineRun`              | Operational execution history for batch pipelines & imports (`pipeline_runs`).                        | Implemented (Pre-5.1)   |
 | `MediaEmbedding`           | Semantic embedding vector for a media item (pgvector).                                                | Planned (Phase 5)       |
-| `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Planned (Phase 5)       |
+| `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Migration proposed      |
 | `ClusterAssignment`        | HDBSCAN cluster assignment and UMAP 2D coordinates.                                                   | Planned (Phase 8)       |
 | `Cluster`                  | Cluster metadata (label, description, colour).                                                        | Planned (Phase 8)       |
 | `RecommendationRecord`     | A single recommendation shown to the user.                                                            | Planned (Phase 5)       |
@@ -600,31 +600,15 @@ The 33 lifecycle and 34 taxonomy PostgreSQL cases passed on two separately verif
 
 ### 3.17 MediaSimilarity
 
-**Planned storage:** Precomputed top-N cosine similarity neighbours for each media item. The logical fields below describe the proposed cache. There is no deployed similarity table yet.
+**Derived storage:** Migration `20261228000000_media_similarities` defines an initially empty cache. Deployment and initial population require separate approval.
 
 **Implemented computation:** `VectorRepository.computeSimilarityBatch` uses exact pgvector cosine distance in a read-only, repeatable-read transaction. Both endpoints must have a completed, active, non-stale embedding for the accepted model, matching the TMDB parent's revision and canonical input hash. Results identify each endpoint by media type, media UUID and embedding UUID. Ties use stable movie then TV UUID ordering. Each batch revalidates the catalogue, so the continuation cursor alone does not guarantee a single snapshot across a refresh.
 
-| Field | Type | Notes |
+Each directed pair uses the two embedding UUIDs as its primary key. Both reference `media_embeddings.id` with cascading deletion. The target index supports reverse lookups. Self-links are prohibited. Each source has unique ranks 1–20 and each edge stores signed cosine similarity in [−1, 1] and a computation timestamp.
 
-| ------------------ | ---------------------- | --------------------------------- |
+`VectorRepository.refreshSimilarities()` takes a non-waiting writer lock on the cache and publishes one repeatable-read snapshot atomically. It removes obsolete endpoints and refills incomplete lists from the eligible pool. Since generation replaces vectors with new UUIDs, intact lists need only compare their retained neighbours with new arrivals. The refresh ranks up to 128 sources per query and rewrites only changed lists. Failure rolls back the entire refresh.
 
-| `id` | `UUID` PK | |
-
-| `sourceMediaId` | `UUID` FK → `Media.id` | |
-
-| `targetMediaId` | `UUID` FK → `Media.id` | |
-
-| `cosineSimilarity` | `FLOAT` | Raw cosine similarity (−1 to 1), before any recommendation scoring |
-
-| `rank` | `INTEGER` | Neighbour rank (1 = most similar) |
-
-| `computedAt` | `TIMESTAMPTZ` | |
-
-**Constraints:** `UNIQUE(sourceMediaId, targetMediaId)`
-
-**Indexes:**
-
-- `(sourceMediaId, rank)` — primary query pattern (fetch top-N neighbours for an item).
+The cache describes the last committed refresh. Readers must check both endpoints for current eligibility before use. Changes after the snapshot require another refresh for exact coverage.
 
 ---
 
