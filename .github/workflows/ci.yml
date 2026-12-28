@@ -154,8 +154,50 @@ jobs:
           })().catch(() => { console.error('Disposable embedding test setup failed'); process.exitCode = 1; });
           NODE
 
-      - name: Run Backend Integration Tests
-        run: pnpm test:integration
+      - name: Run provenance execution and recovery against the exact M1-C schema
+        working-directory: apps/api
+        shell: bash
+        env:
+          CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          # Gate C checks the migration directory in both the Jest and compiled CLI trees.
+          # Keep the full checkout and all current-schema test databases intact.
+          fixture="$RUNNER_TEMP/m1c"
+          mkdir -p "$fixture/apps/api/prisma/migrations"
+          ln -s "$GITHUB_WORKSPACE/packages" "$fixture/packages"
+          ln -s "$GITHUB_WORKSPACE/ml" "$fixture/ml"
+          ln -s "$PWD/node_modules" "$fixture/apps/api/node_modules"
+          cp -R src dist jest.config.js tsconfig.json package.json "$fixture/apps/api/"
+          cp prisma/schema.prisma "$fixture/apps/api/prisma/"
+          cp -R prisma/migrations/{202611*,migration_lock.toml} "$fixture/apps/api/prisma/migrations/"
+          cd "$fixture/apps/api"
+
+          pg() { docker exec "$CI_POSTGRES_CONTAINER" "$@"; }
+          user=cinesphere_user
+          source_db=cinesphere_test_gate_c_ci
+          restore_db=cinesphere_test_gate_f_ci
+          system=$(pg psql -U "$user" -d cinesphere_test -Atc 'SELECT system_identifier FROM pg_control_system()')
+          [[ "$system" == "$CINESPHERE_TAXONOMY_TEST_DATABASE_SYSTEM" ]]
+          pg createdb -U "$user" "$source_db"
+          export CINESPHERE_E2E_DATABASE_URL="${DATABASE_URL%/*}/$source_db?schema=public"
+          DATABASE_URL="$CINESPHERE_E2E_DATABASE_URL" node_modules/.bin/prisma migrate deploy
+          pg createdb -U "$user" "$restore_db"
+          pg pg_dump -U "$user" -Fc "$source_db" |
+            docker exec -i "$CI_POSTGRES_CONTAINER" pg_restore -U "$user" -d "$restore_db" --exit-on-error
+          export CINESPHERE_MIGRATION_REHEARSAL_URL="${DATABASE_URL%/*}/$restore_db?schema=public"
+          export CINESPHERE_MIGRATION_REHEARSAL_SYSTEM="$system"
+          oid=$(pg psql -U "$user" -d "$restore_db" -Atc 'SELECT oid FROM pg_database WHERE datname=current_database()')
+          export CINESPHERE_MIGRATION_REHEARSAL_OID="$oid"
+          node_modules/.bin/jest --runInBand --testTimeout=30000 --runTestsByPath \
+            src/catalogue/provenance-execution.integration.spec.ts \
+            src/database/provenance-migrations.integration.spec.ts
+
+      - name: Run current-schema backend integration tests
+        working-directory: apps/api
+        run: >-
+          pnpm exec jest --testPathPatterns=integration --runInBand --testTimeout=30000
+          --testPathIgnorePatterns='/provenance-(execution|migrations)\.integration\.spec\.ts$'
 
       - name: Build Packages
         run: pnpm build

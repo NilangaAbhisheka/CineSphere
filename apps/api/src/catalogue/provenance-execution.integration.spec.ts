@@ -30,6 +30,7 @@ const url = process.env.CINESPHERE_E2E_DATABASE_URL;
 if (!url || !/^cinesphere_test_[a-z0-9_]+$/.test(new URL(url).pathname.slice(1)))
   throw new Error('Gate C tests require an explicit disposable E2E URL.');
 const targetName = new URL(url).pathname.slice(1);
+const container = process.env.CI_POSTGRES_CONTAINER ?? 'cinesphere-postgres';
 
 describe.each(['DISPOSABLE_REHEARSAL_ONLY', 'OWNER_APPROVED_DEVELOPMENT_ONCE'] as const)(
   'Gate C/E %s on disposable PostgreSQL',
@@ -125,7 +126,7 @@ describe.each(['DISPOSABLE_REHEARSAL_ONLY', 'OWNER_APPROVED_DEVELOPMENT_ONCE'] a
         'docker',
         [
           'exec',
-          'cinesphere-postgres',
+          container,
           'psql',
           '-U',
           sourceTarget.role,
@@ -143,16 +144,7 @@ describe.each(['DISPOSABLE_REHEARSAL_ONLY', 'OWNER_APPROVED_DEVELOPMENT_ONCE'] a
       const archivePath = path.join(dir, 'fixture.dump');
       const archive = execFileSync(
         'docker',
-        [
-          'exec',
-          'cinesphere-postgres',
-          'pg_dump',
-          '-U',
-          sourceTarget.role,
-          '-d',
-          targetName,
-          '-Fc',
-        ],
+        ['exec', container, 'pg_dump', '-U', sourceTarget.role, '-d', targetName, '-Fc'],
         { maxBuffer: 32 * 1024 * 1024 },
       );
       fs.writeFileSync(archivePath, archive);
@@ -170,7 +162,7 @@ describe.each(['DISPOSABLE_REHEARSAL_ONLY', 'OWNER_APPROVED_DEVELOPMENT_ONCE'] a
         [
           'exec',
           '-i',
-          'cinesphere-postgres',
+          container,
           'pg_restore',
           '-U',
           sourceTarget.role,
