@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CatalogueProvenance } from '@prisma/client';
+import { CatalogueProvenance, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
 import { resolveDefaultFixturesDir } from './provenance-audit.evidence.js';
@@ -53,6 +53,62 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     expect(() =>
       assertDisposableExecution({ ...identity, databaseName: targetName }, targetName, false),
     ).toThrow(/refused/);
+  });
+
+  it('binds a complete read-only snapshot and leaves catalogue and migrations unchanged', async () => {
+    const capture = async (): Promise<unknown> => ({
+      movies: await prisma.movie.findMany({ orderBy: { id: 'asc' } }),
+      tv: await prisma.tvShow.findMany({ orderBy: { id: 'asc' } }),
+      migrations: await prisma.$queryRaw`SELECT * FROM _prisma_migrations ORDER BY migration_name`,
+    });
+    const before = await capture();
+    const plan = await service.plan();
+    expect(plan.snapshot).toMatchObject({ readOnly: 'on', isolation: 'repeatable read' });
+    expect(plan.database.databaseName).toBe(targetName);
+    expect(plan.snapshot.migrations).toContain('20261130160000_m1c_atomic_recovery');
+    expect(plan.ledger.filter((r) => r.id !== null)).toHaveLength(
+      (await prisma.movie.count()) + (await prisma.tvShow.count()),
+    );
+    expect(plan.ledger.filter((r) => r.completedEvidence)).toHaveLength(
+      plan.totals.completedEvidence,
+    );
+    expect(plan.ledger.filter((r) => r.id === null && r.completedEvidence)).toHaveLength(
+      plan.totals.absentCompleted,
+    );
+    await service.verify(plan);
+    expect(await capture()).toEqual(before);
+  });
+
+  it('PostgreSQL rejects a write injected into the actual planner transaction', async () => {
+    const wrapped = new Proxy(prisma, {
+      get(target, property) {
+        if (property === '$transaction')
+          return async (
+            action: (tx: Prisma.TransactionClient) => Promise<unknown>,
+            options: { isolationLevel: Prisma.TransactionIsolationLevel; timeout: number },
+          ) =>
+            target.$transaction(async (tx) => {
+              // Intercept the planner read after SET TRANSACTION READ ONLY and its independent state query.
+              const instrumented = new Proxy(tx, {
+                get(client, key) {
+                  if (key === 'movie')
+                    return {
+                      findMany: async () => {
+                        await client.$executeRaw`UPDATE movies SET provenance=provenance WHERE false`;
+                        throw new Error('Unexpected writable planner transaction');
+                      },
+                    };
+                  return Reflect.get(client, key);
+                },
+              });
+              return action(instrumented);
+            }, options);
+        return Reflect.get(target, property);
+      },
+    });
+    await expect(
+      new ProvenanceBackfillService(wrapped, new PipelineTrackingService(prisma)).plan(),
+    ).rejects.toThrow(/read-only transaction/);
   });
 
   it('refuses a second operator using the same journal', async () => {
@@ -109,8 +165,44 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     const resumed = await service.execute(plan, journalPath, plan.digest, targetName, true);
     expect(resumed.promotedIds).toHaveLength(2);
     expect(resumed.chunks[0].status).toBe('completed');
-    const recovered = await service.recover(plan, journalPath, targetName, true);
+    const rename = fs.renameSync;
+    let injected = false;
+    const publish = jest.spyOn(fs, 'renameSync').mockImplementation((source, destination) => {
+      const pending = JSON.parse(fs.readFileSync(source, 'utf8')) as { recoveredIds: string[] };
+      if (!injected && pending.recoveredIds.length === 1) {
+        injected = true;
+        throw new Error('Injected interruption after recovery commit');
+      }
+      rename(source, destination);
+    });
+    try {
+      await expect(service.recover(plan, journalPath, targetName, true)).rejects.toThrow(
+        'Injected interruption after recovery commit',
+      );
+    } finally {
+      publish.mockRestore();
+    }
+    expect(readJournal(journalPath).recoveredIds).toHaveLength(0);
+    const committedRecovery = await prisma.provenanceBackfillChunk.findUniqueOrThrow({
+      where: { runId_chunkId: { runId: journal.runId, chunkId: 0 } },
+    });
+    expect(committedRecovery.recoveredIds).toHaveLength(1);
+    const restarted = new ProvenanceBackfillService(prisma, new PipelineTrackingService(prisma));
+    const recovered = await restarted.recover(plan, journalPath, targetName, true);
     expect(recovered.recoveredIds).toHaveLength(2);
+    const recoveredMovie = await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } });
+    const missingLocalMarkers = readJournal(journalPath);
+    missingLocalMarkers.recoveredIds = [];
+    saveJournal(journalPath, missingLocalMarkers);
+    const recoveryRetry = await service.recover(plan, journalPath, targetName, true);
+    expect(recoveryRetry.recoveredIds.sort()).toEqual([movie.id, tv.id].sort());
+    expect(
+      (await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } })).metadataRevision,
+    ).toBe(recoveredMovie.metadataRevision);
+    const receipt = await prisma.provenanceBackfillChunk.findUniqueOrThrow({
+      where: { runId_chunkId: { runId: journal.runId, chunkId: 0 } },
+    });
+    expect(receipt.recoveredIds.sort()).toEqual([movie.id, tv.id].sort());
     expect((await prisma.movie.findUniqueOrThrow({ where: { id: movie.id } })).provenance).toBe(
       'UNKNOWN',
     );
@@ -192,7 +284,7 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     );
   });
 
-  it('journals and selectively recovers more than one bounded chunk', async () => {
+  it('resumes interrupted multi-chunk recovery concurrently without duplicate compensation', async () => {
     const fixture = JSON.parse(
       fs.readFileSync(path.join(resolveDefaultFixturesDir(), 'seeding_checkpoint.json'), 'utf8'),
     ) as { completed_movie_ids: number[] };
@@ -213,8 +305,46 @@ describe('guarded provenance backfill on disposable PostgreSQL', () => {
     expect(journal.chunks.length).toBeGreaterThan(1);
     expect(journal.chunks.every((chunk) => chunk.status === 'completed')).toBe(true);
     expect(journal.reconciliationStatus).toBe('verified');
-    const recovered = await service.recover(plan, journalPath, targetName, true);
+    const rename = fs.renameSync;
+    const publish = jest.spyOn(fs, 'renameSync').mockImplementation((source, destination) => {
+      const pending = JSON.parse(fs.readFileSync(source, 'utf8')) as { recoveredIds: string[] };
+      if (pending.recoveredIds.length === 2) {
+        throw new Error('Interrupted across chunk boundary');
+      }
+      rename(source, destination);
+    });
+    try {
+      await expect(service.recover(plan, journalPath, targetName, true)).rejects.toThrow(
+        'Interrupted across chunk boundary',
+      );
+    } finally {
+      publish.mockRestore();
+    }
+    const partial = await prisma.provenanceBackfillChunk.findMany({
+      where: { runId: journal.runId },
+    });
+    expect(partial.flatMap((receipt) => receipt.recoveredIds)).toHaveLength(2);
+    expect(partial.filter((receipt) => receipt.recoveredIds.length > 0)).toHaveLength(2);
+    const competingJournal = path.join(dir, 'competing-recovery.json');
+    fs.copyFileSync(journalPath, competingJournal);
+    const first = new ProvenanceBackfillService(prisma, new PipelineTrackingService(prisma));
+    const second = new ProvenanceBackfillService(prisma, new PipelineTrackingService(prisma));
+    const [recovered, competing] = await Promise.all([
+      first.recover(plan, journalPath, targetName, true),
+      second.recover(plan, competingJournal, targetName, true),
+    ]);
     expect(recovered.recoveredIds).toHaveLength(plan.candidates.length);
+    expect([...competing.recoveredIds].sort()).toEqual([...recovered.recoveredIds].sort());
+    const finalReceipts = await prisma.provenanceBackfillChunk.findMany({
+      where: { runId: journal.runId },
+    });
+    const markers = finalReceipts.flatMap((receipt) => receipt.recoveredIds);
+    expect(markers.length).toBe(plan.candidates.length);
+    expect(new Set(markers).size).toBe(plan.candidates.length);
+    expect([...markers].sort()).toEqual(plan.candidates.map((candidate) => candidate.id).sort());
+    expect(
+      await prisma.movie.count({ where: { tmdbId: { in: multiChunkIds }, metadataRevision: 2 } }),
+    ).toBe(51);
     expect(
       await prisma.movie.count({
         where: { tmdbId: { in: multiChunkIds }, provenance: CatalogueProvenance.UNKNOWN },

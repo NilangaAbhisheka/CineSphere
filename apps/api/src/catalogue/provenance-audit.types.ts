@@ -31,6 +31,14 @@ export interface SyntheticFixtureIdentity {
 }
 
 export interface ValidatedEvidenceBundle {
+  /** Original checkpoint claims, retained even when conflicting statuses disqualify completion. */
+  claims: Array<{
+    mediaType: AuditMediaType;
+    tmdbId: number;
+    source: 'seedingCheckpoint' | 'probeCheckpoint';
+    evidenceIdentity: string;
+    status: 'COMPLETED' | 'PARTIAL' | 'FAILED';
+  }>;
   artifacts: {
     seedingManifest: ArtifactValidationSummary;
     seedingCheckpoint: ArtifactValidationSummary;

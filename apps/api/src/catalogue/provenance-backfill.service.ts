@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'crypto';
+import type { ExecutionPolicy } from './provenance-authorization.js';
+import { assertControlledOwnerCapability } from './provenance-execution.service.js';
 import * as fs from 'fs';
 import { CatalogueProvenance, PipelineTriggerType, Prisma } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
@@ -9,6 +11,7 @@ import {
   loadAndValidateEvidence,
   resolveDefaultFixturesDir,
 } from './provenance-audit.evidence.js';
+import { ValidatedEvidenceBundle } from './provenance-audit.types.js';
 
 type Media = 'MOVIE' | 'TV';
 type Identity = {
@@ -29,13 +32,64 @@ export type BackfillCandidate = {
   syncedAt: string;
 };
 export type BackfillPlan = {
-  version: 1;
+  version: 3;
   generatedAt: string;
   database: Identity;
   evidenceDigests: Record<string, string>;
   candidates: BackfillCandidate[];
   exclusions: Record<string, number>;
   digest: string;
+  ledger: LedgerEntry[];
+  aggregates: Record<string, Record<string, number>>;
+  artifacts: Record<
+    string,
+    {
+      rawSha256: string;
+      canonicalDigest: string | null;
+      pairedWith: string | null;
+      schemaVersion: string | null;
+      status: string;
+    }
+  >;
+  snapshot: {
+    timestamp: string;
+    isolation: string;
+    readOnly: string;
+    serverAddress: string | null;
+    version: string;
+    migrations: string[];
+    migrationChecksums: Array<{ name: string; checksum: string }>;
+  };
+  totals: {
+    catalogueRows: number;
+    completedEvidence: number;
+    eligibleRows: number;
+    excludedRows: number;
+    absentCompleted: number;
+  };
+};
+export type LedgerEntry = {
+  mediaType: Media;
+  id: string | null;
+  tmdbId: number;
+  currentProvenance: CatalogueProvenance | null;
+  proposedProvenance: 'TMDB' | null;
+  metadataRevision: number | null;
+  syncedAt: string | null;
+  completedEvidence: boolean;
+  partialEvidence: boolean;
+  failedEvidence: boolean;
+  syntheticEvidence: boolean;
+  classification: string;
+  exclusionReason: string | null;
+  eligibleUpgrade: boolean;
+  embeddingMetadataUsable: boolean;
+  embeddingEligibleNow: boolean;
+  artifactReferences: string[];
+  evidenceSources: ValidatedEvidenceBundle['claims'];
+  syntheticSource: string | null;
+  evidenceIdentityMatches: boolean;
+  metadataDigest: string | null;
 };
 type Chunk = {
   id: number;
@@ -43,6 +97,8 @@ type Chunk = {
   candidateIds: string[];
 };
 export type BackfillJournal = {
+  authorizationDigest?: string;
+  backupManifestDigest?: string;
   version: 1;
   runId: string;
   planDigest: string;
@@ -59,19 +115,50 @@ export type BackfillJournal = {
   retryCount: number;
 };
 
+export interface ExecutionChecks {
+  policy: ExecutionPolicy;
+  approvedTarget: Identity;
+  runId: string;
+  authorizationDigest: string;
+  backupManifestDigest: string;
+  preflight: () => Promise<void>;
+  transactionGuard: (tx: Prisma.TransactionClient) => Promise<void>;
+}
+
+function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function assertPlanIntegrity(plan: BackfillPlan): void {
+export function computeBackfillPlanDigest(
+  plan: Omit<BackfillPlan, 'digest'> | BackfillPlan,
+): string {
   const core = {
-    version: plan.version,
-    database: plan.database,
-    evidenceDigests: plan.evidenceDigests,
-    candidates: plan.candidates,
-    exclusions: plan.exclusions,
+    ...plan,
+    generatedAt: undefined,
+    digest: undefined,
+    snapshot: { ...plan.snapshot, timestamp: undefined },
   };
-  if (plan.version !== 1 || digest(core) !== plan.digest) {
+  const canonical = (value: unknown): unknown => {
+    if (Array.isArray(value))
+      return value.map(canonical).sort((a, b) => compare(JSON.stringify(a), JSON.stringify(b)));
+    if (value !== null && typeof value === 'object')
+      return Object.fromEntries(
+        Object.entries(value)
+          .filter(([, v]) => v !== undefined)
+          .sort(([a], [b]) => compare(a, b))
+          .map(([k, v]) => [k, canonical(v)]),
+      );
+    return value;
+  };
+  return digest(canonical(core));
+}
+
+function assertPlanIntegrity(plan: BackfillPlan): void {
+  if (plan.version !== 3 || computeBackfillPlanDigest(plan) !== plan.digest) {
     throw new Error('Backfill plan failed integrity validation.');
   }
 }
@@ -113,7 +200,12 @@ export function saveJournal(file: string, journal: BackfillJournal): void {
   } finally {
     fs.closeSync(descriptor);
   }
-  fs.renameSync(temp, file);
+  try {
+    fs.renameSync(temp, file);
+  } catch (error) {
+    fs.unlinkSync(temp);
+    throw error;
+  }
 }
 
 export function readJournal(file: string): BackfillJournal {
@@ -186,6 +278,13 @@ export class ProvenanceBackfillService {
   }
 
   public async plan(fixturesDir: string = resolveDefaultFixturesDir()): Promise<BackfillPlan> {
+    const first = loadAndValidateEvidence(fixturesDir, DEFAULT_SYNTHETIC_FIXTURE_IDENTITIES);
+    const bytes = Object.fromEntries(
+      Object.entries(first.artifacts).map(([key, a]) => [
+        key,
+        fs.existsSync(a.path) ? fs.readFileSync(a.path) : Buffer.alloc(0),
+      ]),
+    );
     const evidence = loadAndValidateEvidence(fixturesDir, DEFAULT_SYNTHETIC_FIXTURE_IDENTITIES);
     if (
       !evidence.seedingTrusted ||
@@ -198,10 +297,73 @@ export class ProvenanceBackfillService {
     const evidenceDigests = Object.fromEntries(
       Object.entries(evidence.artifacts).map(([key, value]) => [key, value.computedDigest ?? '']),
     );
+    const artifacts = Object.fromEntries(
+      Object.entries(evidence.artifacts).map(([key, artifact]) => [
+        key,
+        {
+          rawSha256: createHash('sha256').update(bytes[key]).digest('hex'),
+          canonicalDigest: artifact.computedDigest,
+          pairedWith: artifact.pairedWith,
+          schemaVersion: artifact.schemaVersion,
+          status: artifact.status,
+        },
+      ]),
+    );
+    for (const [key, artifact] of Object.entries(evidence.artifacts)) {
+      if (!bytes[key].equals(fs.readFileSync(artifact.path)))
+        throw new Error('Evidence changed during validation.');
+    }
     const snapshot = await this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+        const [boundary] = await tx.$queryRaw<
+          Array<{
+            timestamp: string;
+            isolation: string;
+            readOnly: string;
+            serverAddress: string | null;
+            version: string;
+          }>
+        >`
+          SELECT transaction_timestamp()::text AS timestamp,
+          current_setting('transaction_isolation') AS isolation,
+          current_setting('transaction_read_only') AS "readOnly",
+          inet_server_addr()::text AS "serverAddress", version() AS version`;
+        if (boundary?.isolation !== 'repeatable read' || boundary.readOnly !== 'on') {
+          throw new Error('Planner requires independently verified READ ONLY REPEATABLE READ.');
+        }
+        const [snapshotIdentity] = await tx.$queryRaw<Identity[]>`
+          SELECT current_database() AS "databaseName", current_setting('port')::int AS port,
+          (SELECT system_identifier::text FROM pg_control_system()) AS "systemIdentifier",
+          (SELECT oid::int FROM pg_database WHERE datname=current_database()) AS "databaseOid"`;
+        if (!snapshotIdentity || !sameIdentity(database, snapshotIdentity))
+          throw new Error('Snapshot database identity mismatch.');
+        boundary.timestamp = new Date(boundary.timestamp).toISOString();
+        const migrations = await tx.$queryRaw<
+          Array<{
+            migration_name: string;
+            checksum: string;
+            finished: boolean;
+            rolledBack: boolean;
+          }>
+        >`
+          SELECT migration_name,checksum,finished_at IS NOT NULL AS finished,
+          rolled_back_at IS NOT NULL AS "rolledBack" FROM _prisma_migrations ORDER BY migration_name`;
+        if (
+          !migrations.length ||
+          new Set(migrations.map((m) => m.migration_name)).size !== migrations.length ||
+          migrations.some((m) => !m.finished || m.rolledBack || !/^[a-f0-9]{64}$/.test(m.checksum))
+        )
+          throw new Error('Planner requires complete, unambiguous migration checksums.');
         return {
+          boundary: {
+            ...boundary,
+            migrations: migrations.map((m) => m.migration_name),
+            migrationChecksums: migrations.map((m) => ({
+              name: m.migration_name,
+              checksum: m.checksum,
+            })),
+          },
           movies: await tx.movie.findMany({
             select: {
               id: true,
@@ -231,6 +393,7 @@ export class ProvenanceBackfillService {
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 20000 },
     );
     const candidates: BackfillCandidate[] = [];
+    const ledger: LedgerEntry[] = [];
     const exclusions: Record<string, number> = {};
     const classify = (
       mediaType: Media,
@@ -248,8 +411,25 @@ export class ProvenanceBackfillService {
       partial: ReadonlySet<number>,
       failed: ReadonlySet<number>,
     ): void => {
+      const claims = evidence.claims.filter((c) => c.mediaType === mediaType);
+      const claimedCompleted = new Set(
+        claims.filter((c) => c.status === 'COMPLETED').map((c) => c.tmdbId),
+      );
+      const references = (tmdbId: number): string[] =>
+        [
+          ...new Set(
+            claims
+              .filter((c) => c.tmdbId === tmdbId)
+              .flatMap((c) =>
+                c.source === 'seedingCheckpoint'
+                  ? ['seedingManifest', 'seedingCheckpoint']
+                  : ['probesFixture', 'probeCheckpoint'],
+              ),
+          ),
+        ].sort();
       const present = new Set<number>();
       for (const row of rows) {
+        if (present.has(row.tmdbId)) throw new Error('Duplicate catalogue identity in snapshot.');
         present.add(row.tmdbId);
         let reason: string | null = null;
         if (synthetic.has(row.tmdbId) || partial.has(row.tmdbId) || failed.has(row.tmdbId))
@@ -258,6 +438,49 @@ export class ProvenanceBackfillService {
         else if (row.provenance !== 'UNKNOWN') reason = 'already_classified';
         else if (!row.syncedAt || !row.label.trim() || !row.overview?.trim())
           reason = 'incomplete_catalogue_row';
+        const usable = Boolean(row.label.trim() && row.overview?.trim());
+        const classification =
+          row.provenance === 'TMDB'
+            ? 'ALREADY_TMDB'
+            : row.provenance === 'SYNTHETIC'
+              ? 'EXISTING_SYNTHETIC'
+              : claimedCompleted.has(row.tmdbId) &&
+                  (synthetic.has(row.tmdbId) || partial.has(row.tmdbId) || failed.has(row.tmdbId))
+                ? 'EVIDENCE_CONFLICT'
+                : synthetic.has(row.tmdbId)
+                  ? 'SYNTHETIC_ORIGIN_UNRESOLVED'
+                  : partial.has(row.tmdbId)
+                    ? 'PARTIAL_EVIDENCE'
+                    : failed.has(row.tmdbId)
+                      ? 'FAILED_EVIDENCE'
+                      : !completed.has(row.tmdbId)
+                        ? 'UNKNOWN_WITHOUT_COMPLETED_EVIDENCE'
+                        : reason
+                          ? 'METADATA_OR_IDENTITY_MISMATCH'
+                          : 'ELIGIBLE_TMDB_UPGRADE';
+        ledger.push({
+          mediaType,
+          id: row.id,
+          tmdbId: row.tmdbId,
+          currentProvenance: row.provenance,
+          proposedProvenance: reason ? null : 'TMDB',
+          metadataRevision: row.metadataRevision,
+          syncedAt: row.syncedAt?.toISOString() ?? null,
+          completedEvidence: claimedCompleted.has(row.tmdbId),
+          partialEvidence: partial.has(row.tmdbId),
+          failedEvidence: failed.has(row.tmdbId),
+          syntheticEvidence: synthetic.has(row.tmdbId),
+          classification,
+          exclusionReason: reason ? classification : null,
+          eligibleUpgrade: !reason,
+          embeddingMetadataUsable: usable,
+          embeddingEligibleNow: row.provenance === 'TMDB' && usable,
+          artifactReferences: references(row.tmdbId),
+          evidenceSources: claims.filter((c) => c.tmdbId === row.tmdbId),
+          syntheticSource: synthetic.get(row.tmdbId) ?? null,
+          evidenceIdentityMatches: claims.some((c) => c.tmdbId === row.tmdbId),
+          metadataDigest: digest({ label: row.label, overview: row.overview }),
+        });
         if (reason) {
           exclusions[reason] = (exclusions[reason] ?? 0) + 1;
           continue;
@@ -276,7 +499,34 @@ export class ProvenanceBackfillService {
       }
       exclusions.missing_catalogue_record =
         (exclusions.missing_catalogue_record ?? 0) +
-        [...completed].filter((id) => !present.has(id)).length;
+        [...claimedCompleted].filter((id) => !present.has(id)).length;
+      for (const tmdbId of [
+        ...new Set([...claimedCompleted, ...partial, ...failed, ...synthetic.keys()]),
+      ].filter((id) => !present.has(id))) {
+        ledger.push({
+          mediaType,
+          id: null,
+          tmdbId,
+          currentProvenance: null,
+          proposedProvenance: null,
+          metadataRevision: null,
+          syncedAt: null,
+          completedEvidence: claimedCompleted.has(tmdbId),
+          partialEvidence: partial.has(tmdbId),
+          failedEvidence: failed.has(tmdbId),
+          syntheticEvidence: synthetic.has(tmdbId),
+          classification: 'MISSING_FROM_DATABASE',
+          exclusionReason: 'ABSENT_EXCLUDED_NO_INSERT',
+          eligibleUpgrade: false,
+          embeddingMetadataUsable: false,
+          embeddingEligibleNow: false,
+          artifactReferences: references(tmdbId),
+          evidenceSources: claims.filter((c) => c.tmdbId === tmdbId),
+          syntheticSource: synthetic.get(tmdbId) ?? null,
+          evidenceIdentityMatches: false,
+          metadataDigest: null,
+        });
+      }
     };
     classify(
       'MOVIE',
@@ -295,8 +545,63 @@ export class ProvenanceBackfillService {
       evidence.failedTvTmdbIds,
     );
     candidates.sort((a, b) => a.mediaType.localeCompare(b.mediaType) || a.tmdbId - b.tmdbId);
-    const core = { version: 1 as const, database, evidenceDigests, candidates, exclusions };
-    return { ...core, generatedAt: new Date().toISOString(), digest: digest(core) };
+    ledger.sort(
+      (a, b) =>
+        a.mediaType.localeCompare(b.mediaType) ||
+        a.tmdbId - b.tmdbId ||
+        (a.id ?? '').localeCompare(b.id ?? ''),
+    );
+    const totals = {
+      catalogueRows: snapshot.movies.length + snapshot.tv.length,
+      completedEvidence: new Set(
+        evidence.claims
+          .filter((c) => c.status === 'COMPLETED')
+          .map((c) => `${c.mediaType}:${c.tmdbId}`),
+      ).size,
+      eligibleRows: candidates.length,
+      excludedRows: ledger.filter((r) => r.id !== null && !r.eligibleUpgrade).length,
+      absentCompleted: ledger.filter((r) => r.id === null && r.completedEvidence).length,
+    };
+    if (
+      totals.catalogueRows !== totals.eligibleRows + totals.excludedRows ||
+      totals.completedEvidence !== ledger.filter((r) => r.completedEvidence).length
+    )
+      throw new Error('Ledger does not reconcile.');
+    const aggregates: Record<string, Record<string, number>> = {};
+    for (const row of ledger) {
+      for (const [key, value] of Object.entries({
+        mediaType: row.mediaType,
+        currentProvenance: row.currentProvenance ?? 'ABSENT',
+        classification: row.classification,
+        eligibility: row.eligibleUpgrade ? 'ELIGIBLE' : 'EXCLUDED',
+        exclusionReason: row.exclusionReason ?? 'NONE',
+      })) {
+        const counts = (aggregates[key] ??= {});
+        counts[value] = (counts[value] ?? 0) + 1;
+      }
+    }
+    if (
+      new Set(ledger.map((r) => `${r.mediaType}:${r.tmdbId}`)).size !== ledger.length ||
+      ledger.filter((r) => r.id !== null).length !== totals.catalogueRows ||
+      Object.values(aggregates).some(
+        (counts) => Object.values(counts).reduce((a, b) => a + b, 0) !== ledger.length,
+      )
+    )
+      throw new Error('Ledger identities or aggregates do not reconcile.');
+    const core = {
+      version: 3 as const,
+      database,
+      evidenceDigests,
+      candidates,
+      exclusions,
+      ledger,
+      artifacts,
+      snapshot: snapshot.boundary,
+      totals,
+      aggregates,
+      generatedAt: new Date().toISOString(),
+    };
+    return { ...core, digest: computeBackfillPlanDigest(core) };
   }
 
   public async verify(plan: BackfillPlan, fixturesDir?: string): Promise<void> {
@@ -316,6 +621,7 @@ export class ProvenanceBackfillService {
     expectedDatabaseName: string,
     enabled: boolean,
     fixturesDir?: string,
+    checks?: ExecutionChecks,
   ): Promise<BackfillJournal> {
     return withJournalLock(journalFile, () =>
       this.executeUnlocked(
@@ -325,6 +631,7 @@ export class ProvenanceBackfillService {
         expectedDatabaseName,
         enabled,
         fixturesDir,
+        checks,
       ),
     );
   }
@@ -336,11 +643,21 @@ export class ProvenanceBackfillService {
     expectedDatabaseName: string,
     enabled: boolean,
     fixturesDir?: string,
+    checks?: ExecutionChecks,
   ): Promise<BackfillJournal> {
     const identity = await this.identity();
-    assertDisposableExecution(identity, expectedDatabaseName, enabled);
+    if (checks?.policy === 'OWNER_APPROVED_DEVELOPMENT_ONCE') {
+      assertControlledOwnerCapability(checks, plan.digest, journalFile, 'execute');
+      if (
+        !enabled ||
+        identity.databaseName !== expectedDatabaseName ||
+        !sameIdentity(identity, checks.approvedTarget)
+      )
+        throw new Error('Backfill write refused: owner-approved target mismatch.');
+    } else assertDisposableExecution(identity, expectedDatabaseName, enabled);
     assertPlanIntegrity(plan);
     if (approvedDigest !== plan.digest) throw new Error('Approved plan digest does not match.');
+    if (checks) await checks.preflight();
     let journal: BackfillJournal;
     const resumed = fs.existsSync(journalFile);
     if (!resumed) await this.verify(plan, fixturesDir);
@@ -362,16 +679,37 @@ export class ProvenanceBackfillService {
         !evidence.probesTrusted ||
         Object.entries(evidence.artifacts).some(
           ([key, value]) =>
-            value.status !== 'VALID' || value.computedDigest !== plan.evidenceDigests[key],
+            value.status !== 'VALID' ||
+            value.computedDigest !== plan.evidenceDigests[key] ||
+            createHash('sha256').update(fs.readFileSync(value.path)).digest('hex') !==
+              plan.artifacts[key]?.rawSha256,
         )
       ) {
         throw new Error('Evidence changed since the original plan.');
       }
-      if (journal.status === 'completed') return journal;
+      if (checks) journal.authorizationDigest = checks.authorizationDigest;
+      if (journal.status === 'completed') {
+        if (checks) {
+          await this.reconcileReceipts(plan, journal);
+          saveJournal(journalFile, journal);
+        }
+        if (!checks) return journal;
+        const telemetry = journal.telemetryRunId
+          ? await this.prisma.pipelineRun.findUnique({ where: { id: journal.telemetryRunId } })
+          : null;
+        if (telemetry?.status === 'SUCCEEDED') return journal;
+        journal.status = 'failed';
+      }
     } else {
       journal = {
         version: 1,
-        runId: randomUUID(),
+        runId: checks?.runId ?? randomUUID(),
+        ...(checks
+          ? {
+              authorizationDigest: checks.authorizationDigest,
+              backupManifestDigest: checks.backupManifestDigest,
+            }
+          : {}),
         planDigest: plan.digest,
         database: identity,
         createdAt: new Date().toISOString(),
@@ -429,12 +767,16 @@ export class ProvenanceBackfillService {
     journal.status = 'validated';
     journal.updatedAt = new Date().toISOString();
     saveJournal(journalFile, journal);
+    if (checks) await checks.preflight();
     if (!journal.telemetryRunId) {
       const metadata = {
         backfillRunId: journal.runId,
         planDigest: plan.digest,
         evidenceDigest: digest(plan.evidenceDigests),
-        executionMode: 'test',
+        executionMode:
+          checks?.policy === 'OWNER_APPROVED_DEVELOPMENT_ONCE'
+            ? 'owner_approved_development'
+            : 'test',
         chunkCount: journal.chunks.length,
         retryCount: journal.retryCount,
         unresolvedCount: Object.values(plan.exclusions).reduce((a, b) => a + b, 0),
@@ -449,6 +791,11 @@ export class ProvenanceBackfillService {
       saveJournal(journalFile, journal);
     }
     for (const chunk of journal.chunks.filter((c) => c.status !== 'completed')) {
+      if (checks) {
+        await checks.preflight();
+        if (!(await this.tracking.heartbeat(journal.telemetryRunId)))
+          throw new Error('Execution stopped: telemetry heartbeat failed.');
+      }
       chunk.status = 'started';
       journal.status = 'running';
       journal.updatedAt = new Date().toISOString();
@@ -457,6 +804,7 @@ export class ProvenanceBackfillService {
       try {
         await this.prisma.$transaction(
           async (tx) => {
+            if (checks) await checks.transactionGuard(tx);
             for (const c of candidates) {
               const where = {
                 id: c.id,
@@ -477,6 +825,17 @@ export class ProvenanceBackfillService {
                     });
               if (result.count !== 1)
                 throw new Error('Candidate changed during execution; chunk rolled back.');
+              if (checks) {
+                const state =
+                  c.mediaType === 'MOVIE'
+                    ? await tx.movie.findUniqueOrThrow({ where: { id: c.id } })
+                    : await tx.tvShow.findUniqueOrThrow({ where: { id: c.id } });
+                if (
+                  state.metadataRevision !== c.metadataRevision + 1 ||
+                  state.provenance !== 'TMDB'
+                )
+                  throw new Error('Unexpected provenance trigger result; chunk rolled back.');
+              }
             }
             await tx.provenanceBackfillChunk.create({
               data: {
@@ -493,7 +852,8 @@ export class ProvenanceBackfillService {
         chunk.status = 'completed';
         journal.updatedAt = new Date().toISOString();
         saveJournal(journalFile, journal);
-        await this.tracking.heartbeat(journal.telemetryRunId);
+        const heartbeat = await this.tracking.heartbeat(journal.telemetryRunId);
+        if (checks && !heartbeat) throw new Error('Execution stopped: telemetry heartbeat failed.');
       } catch (error) {
         chunk.status = 'failed';
         journal.status = 'failed';
@@ -555,6 +915,17 @@ export class ProvenanceBackfillService {
       recordsSkipped: Object.values(plan.exclusions).reduce((a, b) => a + b, 0),
       metadata: { reconciliationStatus: 'completed', retryCount: journal.retryCount },
     });
+    if (checks) {
+      const telemetry = await this.prisma.pipelineRun.findUnique({
+        where: { id: journal.telemetryRunId },
+      });
+      if (telemetry?.status !== 'SUCCEEDED') {
+        journal.status = 'failed';
+        journal.completedAt = null;
+        saveJournal(journalFile, journal);
+        throw new Error('Final telemetry reconciliation failed; execution is not complete.');
+      }
+    }
     return journal;
   }
 
@@ -563,9 +934,10 @@ export class ProvenanceBackfillService {
     journalFile: string,
     expectedDatabaseName: string,
     enabled: boolean,
+    checks?: ExecutionChecks,
   ): Promise<BackfillJournal> {
     return withJournalLock(journalFile, () =>
-      this.recoverUnlocked(plan, journalFile, expectedDatabaseName, enabled),
+      this.recoverUnlocked(plan, journalFile, expectedDatabaseName, enabled, checks),
     );
   }
 
@@ -574,14 +946,32 @@ export class ProvenanceBackfillService {
     journalFile: string,
     expectedDatabaseName: string,
     enabled: boolean,
+    checks?: ExecutionChecks,
   ): Promise<BackfillJournal> {
     const identity = await this.identity();
-    assertDisposableExecution(identity, expectedDatabaseName, enabled);
+    if (checks?.policy === 'OWNER_APPROVED_DEVELOPMENT_ONCE') {
+      assertControlledOwnerCapability(checks, plan.digest, journalFile, 'recover');
+      if (
+        !enabled ||
+        identity.databaseName !== expectedDatabaseName ||
+        !sameIdentity(identity, checks.approvedTarget)
+      )
+        throw new Error('Backfill write refused: owner-approved target mismatch.');
+    } else assertDisposableExecution(identity, expectedDatabaseName, enabled);
     assertPlanIntegrity(plan);
+    if (checks) await checks.preflight();
     const journal = readJournal(journalFile);
+    if (checks) journal.authorizationDigest = checks.authorizationDigest;
     if (journal.planDigest !== plan.digest || !sameIdentity(journal.database, identity))
       throw new Error('Recovery journal and plan do not match target database.');
     await this.reconcileReceipts(plan, journal);
+    saveJournal(journalFile, journal);
+    // Database receipts are authoritative, including when publication of the
+    // local journal was interrupted after a compensating transaction committed.
+    const receipts = await this.prisma.provenanceBackfillChunk.findMany({
+      where: { runId: journal.runId },
+    });
+    journal.recoveredIds = receipts.flatMap((receipt) => receipt.recoveredIds);
     saveJournal(journalFile, journal);
     for (const id of [...journal.promotedIds].reverse()) {
       if (journal.recoveredIds.includes(id)) continue;
@@ -594,17 +984,40 @@ export class ProvenanceBackfillService {
         metadataRevision: candidate.metadataRevision + 1,
         syncedAt: new Date(candidate.syncedAt),
       };
-      const result =
-        candidate.mediaType === 'MOVIE'
-          ? await this.prisma.movie.updateMany({
-              where,
-              data: { provenance: CatalogueProvenance.UNKNOWN },
-            })
-          : await this.prisma.tvShow.updateMany({
-              where,
-              data: { provenance: CatalogueProvenance.UNKNOWN },
-            });
-      if (result.count !== 1) throw new Error('Recovery stopped: row changed since promotion.');
+      const chunk = journal.chunks.find((entry) => entry.candidateIds.includes(id));
+      if (!chunk) throw new Error('Recovery candidate has no approved chunk.');
+      await this.prisma.$transaction(
+        async (tx) => {
+          if (checks) await checks.transactionGuard(tx);
+          // Serialize recovery for this receipt even across different local journal
+          // paths/processes. The second caller sees the committed marker and skips.
+          await tx.$queryRaw`SELECT run_id FROM provenance_backfill_chunks
+          WHERE run_id = ${journal.runId}::uuid AND chunk_id = ${chunk.id} FOR UPDATE`;
+          const receipt = await tx.provenanceBackfillChunk.findUniqueOrThrow({
+            where: { runId_chunkId: { runId: journal.runId, chunkId: chunk.id } },
+          });
+          if (receipt.planDigest !== plan.digest || !receipt.candidateIds.includes(id)) {
+            throw new Error('Recovery receipt does not authorize this candidate.');
+          }
+          if (receipt.recoveredIds.includes(id)) return;
+          const result =
+            candidate.mediaType === 'MOVIE'
+              ? await tx.movie.updateMany({
+                  where,
+                  data: { provenance: CatalogueProvenance.UNKNOWN },
+                })
+              : await tx.tvShow.updateMany({
+                  where,
+                  data: { provenance: CatalogueProvenance.UNKNOWN },
+                });
+          if (result.count !== 1) throw new Error('Recovery stopped: row changed since promotion.');
+          await tx.provenanceBackfillChunk.update({
+            where: { runId_chunkId: { runId: journal.runId, chunkId: chunk.id } },
+            data: { recoveredIds: { push: id } },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 20000 },
+      );
       journal.recoveredIds.push(id);
       journal.updatedAt = new Date().toISOString();
       saveJournal(journalFile, journal);

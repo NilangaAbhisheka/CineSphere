@@ -368,6 +368,7 @@ export function loadAndValidateEvidence(
           seedingCpSummary.malformedCount += 1;
           continue;
         }
+        if (partialTvIds.has(id)) seedingCpSummary.duplicateCount += 1;
         partialTvIds.add(id);
       }
       for (const entry of rawFailed) {
@@ -379,6 +380,8 @@ export function loadAndValidateEvidence(
           }
           const mt = match[1].toUpperCase() as AuditMediaType;
           const tid = Number(match[2]);
+          if ((mt === 'MOVIE' ? failedMovieIds : failedTvIds).has(tid))
+            seedingCpSummary.duplicateCount += 1;
           if (mt === 'MOVIE') failedMovieIds.add(tid);
           else failedTvIds.add(tid);
           continue;
@@ -393,6 +396,8 @@ export function loadAndValidateEvidence(
           seedingCpSummary.malformedCount += 1;
           continue;
         }
+        if ((mt === 'MOVIE' ? failedMovieIds : failedTvIds).has(rec.tmdb_id))
+          seedingCpSummary.duplicateCount += 1;
         if (mt === 'MOVIE') failedMovieIds.add(rec.tmdb_id);
         else failedTvIds.add(rec.tmdb_id);
       }
@@ -534,6 +539,7 @@ export function loadAndValidateEvidence(
           probeCpSummary.malformedCount += 1;
           continue;
         }
+        if (cpPartialProbeSet.has(pid)) probeCpSummary.duplicateCount += 1;
         cpPartialProbeSet.add(pid);
         const spec = probeById.get(pid);
         if (spec?.mediaType === 'TV') partialTvIds.add(spec.tmdbId);
@@ -552,6 +558,7 @@ export function loadAndValidateEvidence(
           probeCpSummary.malformedCount += 1;
           continue;
         }
+        if (cpFailedProbeSet.has(pid)) probeCpSummary.duplicateCount += 1;
         cpFailedProbeSet.add(pid);
         const spec = probeById.get(pid);
         if (spec?.mediaType === 'TV') failedTvIds.add(spec.tmdbId);
@@ -596,7 +603,64 @@ export function loadAndValidateEvidence(
     else syntheticTvIdentities.set(item.tmdbId, item.source);
   }
 
+  const claims: ValidatedEvidenceBundle['claims'] = [];
+  for (const [mediaType, ids] of [
+    ['MOVIE', cpMovieSet],
+    ['TV', cpTvSet],
+  ] as const) {
+    for (const tmdbId of ids)
+      claims.push({
+        mediaType,
+        tmdbId,
+        source: 'seedingCheckpoint',
+        evidenceIdentity: `${mediaType}:${tmdbId}`,
+        status: 'COMPLETED',
+      });
+  }
+  for (const [status, ids] of [
+    ['COMPLETED', cpProbeSet],
+    ['PARTIAL', cpPartialProbeSet],
+    ['FAILED', cpFailedProbeSet],
+  ] as const) {
+    for (const pid of ids) {
+      const spec = probeById.get(pid);
+      if (spec) claims.push({ ...spec, source: 'probeCheckpoint', evidenceIdentity: pid, status });
+    }
+  }
+  // Seeding partial/failed sets also retain identities that never completed.
+  if (seedingCpRes.ok && seedingCpRes.data && typeof seedingCpRes.data === 'object') {
+    const cp = seedingCpRes.data as Record<string, unknown>;
+    if (Array.isArray(cp.partial_tv_ids))
+      for (const tmdbId of cp.partial_tv_ids) {
+        if (isPositiveInt(tmdbId))
+          claims.push({
+            mediaType: 'TV',
+            tmdbId,
+            source: 'seedingCheckpoint',
+            evidenceIdentity: `TV:${tmdbId}`,
+            status: 'PARTIAL',
+          });
+      }
+    if (Array.isArray(cp.failed_ids))
+      for (const entry of cp.failed_ids) {
+        const match = typeof entry === 'string' ? /^(movie|tv)_(\d+)$/i.exec(entry.trim()) : null;
+        const rec = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : null;
+        const mediaType = match
+          ? normalizeMediaType(match[1])
+          : normalizeMediaType(rec?.media_type);
+        const tmdbId = match ? Number(match[2]) : rec?.tmdb_id;
+        if (mediaType && isPositiveInt(tmdbId))
+          claims.push({
+            mediaType,
+            tmdbId,
+            source: 'seedingCheckpoint',
+            evidenceIdentity: `${mediaType}:${tmdbId}`,
+            status: 'FAILED',
+          });
+      }
+  }
   return {
+    claims,
     artifacts: {
       seedingManifest: manifestSummary,
       seedingCheckpoint: seedingCpSummary,
