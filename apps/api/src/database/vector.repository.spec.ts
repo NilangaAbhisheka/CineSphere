@@ -1,3 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import {
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_MODEL_NAME,
+  EMBEDDING_MODEL_VERSION,
+} from '@cinesphere/shared';
 import { VectorRepository } from './vector.repository';
 import { PrismaService } from './prisma.service';
 
@@ -11,6 +17,59 @@ describe('VectorRepository', () => {
     } as unknown as jest.Mocked<PrismaService>;
 
     repository = new VectorRepository(prismaService);
+  });
+
+  it('validates only the ranked prefix and fills gaps without changing distance order', async () => {
+    const active = Array.from({ length: 6 }, () => ({
+      id: randomUUID(),
+      movieId: randomUUID(),
+      tvShowId: null,
+      metadataRevision: 1,
+      contentHash: 'hash',
+    }));
+    const ranked = [...active].reverse().map(({ id }, i) => ({ id, distance: i / 10 }));
+    const tx = {
+      $executeRaw: jest.fn(),
+      $queryRaw: jest.fn().mockResolvedValue(ranked),
+      embeddingCoordination: {
+        findUnique: async () => ({
+          activeModelName: EMBEDDING_MODEL_NAME,
+          activeModelVersion: EMBEDDING_MODEL_VERSION,
+          activeDimensions: EMBEDDING_DIMENSIONS,
+          cutoverInProgress: false,
+        }),
+      },
+      mediaEmbedding: { findMany: async () => active },
+    };
+    const repo = new VectorRepository({
+      $transaction: (read: (client: typeof tx) => unknown) => read(tx),
+    } as unknown as PrismaService);
+    const validate = jest
+      .spyOn(repo.embeddings, 'similarityTitles')
+      .mockImplementation(async (_, scope) =>
+        active
+          .filter((r) => scope?.movies.includes(r.movieId) && r !== active[5])
+          .map((r) => ({
+            mediaType: 'MOVIE' as const,
+            mediaId: r.movieId,
+            embeddingId: r.id,
+            metadataRevision: 1,
+            contentHash: r.contentHash,
+          })),
+      );
+    const result = await repo.preferenceCandidates(
+      randomUUID(),
+      [1, ...Array<number>(767).fill(0)],
+      2,
+    );
+    expect(result.map((r) => r.title.embeddingId)).toEqual([active[4].id, active[3].id]);
+    expect(result.map((r) => r.cosineSimilarity)).toEqual([0.9, 0.8]);
+    expect(validate.mock.calls.flatMap(([, scope]) => scope!.movies)).toEqual(
+      active
+        .slice(2)
+        .reverse()
+        .map((r) => r.movieId),
+    );
   });
 
   describe('isPgvectorInstalled', () => {

@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { type MediaEmbedding, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import {
   EmbeddingInput,
@@ -413,10 +413,13 @@ export class VectorEmbeddingRepository {
     return (await this.currentMedia(tx, library)).map((row) => row.title);
   }
 
-  public async currentMedia(
+  /** Model and lifecycle checks only. Callers must still validate canonical metadata. */
+  public async activeVectors(
     tx: Tx,
     library?: { movies: string[]; shows: string[] },
-  ): Promise<CurrentMedia[]> {
+  ): Promise<
+    Pick<MediaEmbedding, 'id' | 'movieId' | 'tvShowId' | 'metadataRevision' | 'contentHash'>[]
+  > {
     const model = await tx.embeddingCoordination.findUnique({ where: { id: 1 } });
     if (
       !model ||
@@ -448,13 +451,26 @@ export class VectorEmbeddingRepository {
       },
       orderBy: { id: 'asc' },
     });
+    const seen = new Set<string>();
+    for (const vector of active) {
+      const key = vector.movieId ? 'MOVIE:' + vector.movieId : 'TV:' + vector.tvShowId;
+      if (seen.has(key)) throw new Error('DUPLICATE_ACTIVE_EMBEDDING');
+      seen.add(key);
+    }
+    return active;
+  }
+
+  public async currentMedia(
+    tx: Tx,
+    library?: { movies: string[]; shows: string[] },
+  ): Promise<CurrentMedia[]> {
+    const active = await this.activeVectors(tx, library);
     const valid = new Map<string, CurrentMedia>();
     for (const mediaType of ['MOVIE', 'TV'] as const) {
       const byParent = new Map<string, (typeof active)[number]>();
       for (const vector of active) {
         const id = mediaType === 'MOVIE' ? vector.movieId : vector.tvShowId;
         if (!id) continue;
-        if (byParent.has(id)) throw new Error('DUPLICATE_ACTIVE_EMBEDDING');
         byParent.set(id, vector);
       }
       const ids = [...byParent.keys()];

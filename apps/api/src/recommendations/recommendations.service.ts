@@ -121,6 +121,7 @@ export class RecommendationsService {
     if (this.generating) throw new ConflictException('Generation in progress');
     this.generating = true;
     let runId: string | null = null;
+    let failurePhase = 'history';
     try {
       runId = await this.tracker.startRun({
         pipelineName: PIPELINE_NAMES.RECOMMENDATIONS,
@@ -133,6 +134,7 @@ export class RecommendationsService {
         distinct: ['movieId', 'tvShowId'],
       });
       const weights = scoringWeights(this.config.get<string>('RECOMMENDATION_WEIGHTS'));
+      failurePhase = 'ranking';
       const ranked = await this.scoring.rank({
         mood,
         recentRecommendations: recent.map((r) => ({
@@ -141,6 +143,7 @@ export class RecommendationsService {
         })),
       });
       // Keep Python and candidate retrieval outside the short publication transaction.
+      failurePhase = 'publication';
       return await this.db.$transaction(
         async (tx) => {
           const rows = await this.snapshot(tx, userId, ranked.candidates.slice(0, limit), weights);
@@ -170,7 +173,13 @@ export class RecommendationsService {
       );
     } catch (error) {
       if (runId)
-        await this.tracker.failRun(runId, { errorCode: PIPELINE_ERROR_CODES.UNEXPECTED_ERROR });
+        await this.tracker.failRun(runId, {
+          errorCode:
+            error instanceof Error && 'code' in error && error.code === 'P2028'
+              ? 'RECOMMENDATION_TRANSACTION_P2028'
+              : PIPELINE_ERROR_CODES.UNEXPECTED_ERROR,
+          metadata: { failurePhase },
+        });
       if (
         error instanceof ConflictException ||
         (error instanceof Error && error.message === 'STALE_CANDIDATE_POOL')

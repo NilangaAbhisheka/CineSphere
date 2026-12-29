@@ -167,6 +167,16 @@ describe('personal recommendation publication', () => {
     await expect(service.generate({})).rejects.toMatchObject({ status: 409 });
     expect(batch.create).toHaveBeenCalledTimes(1);
   });
+  it('records the ranking transaction error without private query details', async () => {
+    const { service, rank, tracker, batch } = setup();
+    rank.mockRejectedValue(Object.assign(new Error('private details'), { code: 'P2028' }));
+    await expect(service.generate({})).rejects.toThrow(/^Recommendation generation unavailable$/);
+    expect(tracker.failRun).toHaveBeenCalledWith(expect.any(String), {
+      errorCode: 'RECOMMENDATION_TRANSACTION_P2028',
+      metadata: { failurePhase: 'ranking' },
+    });
+    expect(batch.create).not.toHaveBeenCalled();
+  });
   it('sanitizes errors and releases the overlap guard after failure', async () => {
     const { service, rank, tracker, batch } = setup();
     rank.mockRejectedValue(new Error('private details'));

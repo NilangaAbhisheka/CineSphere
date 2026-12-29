@@ -78,10 +78,11 @@ export class VectorRepository {
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        const titles = await this.embeddings.similarityTitles(tx);
-        if (!titles.length) return [];
-        const byId = new Map(titles.map((title) => [title.embeddingId, title]));
-        // Viewing events belong to library entries. Exclude every status before LIMIT.
+        const active = await this.embeddings.activeVectors(tx);
+        if (!active.length) return [];
+        const byId = new Map(active.map((vector) => [vector.id, vector]));
+        // Rank exactly before loading cast and taxonomy. Filtering this ordered
+        // superset in the same snapshot preserves ties and fills eligibility gaps.
         const rows = await tx.$queryRaw<{ id: string; distance: number }[]>`
           WITH pool AS MATERIALIZED (
             SELECT e.id, e.movie_id, e.tv_show_id, e.embedding
@@ -94,13 +95,29 @@ export class VectorRepository {
               )
           )
           SELECT id, embedding <=> ${profile.serialized}::vector AS distance FROM pool
-          ORDER BY distance, movie_id NULLS LAST, tv_show_id
-          LIMIT ${take}`;
-        return rows.map(({ id, distance }) => {
-          const title = byId.get(id);
-          if (!title || !Number.isFinite(distance)) throw new Error('INVALID_CANDIDATE_RESULT');
-          return { title, cosineSimilarity: this.distanceToSimilarity(distance) };
-        });
+          ORDER BY distance, movie_id NULLS LAST, tv_show_id`;
+        const results: PreferenceCandidate[] = [];
+        for (let offset = 0; offset < rows.length; offset += take) {
+          const page = rows.slice(offset, offset + take);
+          const movies: string[] = [];
+          const shows: string[] = [];
+          for (const { id } of page) {
+            const vector = byId.get(id);
+            if (vector?.movieId) movies.push(vector.movieId);
+            else if (vector?.tvShowId) shows.push(vector.tvShowId);
+            else throw new Error('INVALID_CANDIDATE_RESULT');
+          }
+          const titles = await this.embeddings.similarityTitles(tx, { movies, shows });
+          const valid = new Map(titles.map((title) => [title.embeddingId, title]));
+          for (const { id, distance } of page) {
+            const title = valid.get(id);
+            if (!title) continue;
+            if (!Number.isFinite(distance)) throw new Error('INVALID_CANDIDATE_RESULT');
+            results.push({ title, cosineSimilarity: this.distanceToSimilarity(distance) });
+            if (results.length === take) return results;
+          }
+        }
+        return results;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
     );
