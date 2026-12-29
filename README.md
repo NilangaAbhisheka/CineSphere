@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 — Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 adds opt-in daily catalogue synchronization.
+**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Stage 5.4 user preference signals are in progress.
 
 **What exists & is verified:**
 
@@ -428,7 +428,7 @@ Run counters count eligible sources read, lists replaced and lists left unchange
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Stage 5.3 development cache population and semantic acceptance, data-quality checks, and planned Power BI operational dashboards (Import mode over read-only reporting views)
+- User preference integration, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization

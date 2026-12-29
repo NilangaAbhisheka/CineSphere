@@ -45,7 +45,7 @@
 | `SeasonRating`             | Per-season rating: unique (libraryEntryId, seasonId), rating (1.0–10.0 half-step).                    | Implemented (Phase 3)   |
 | `PipelineRun`              | Operational execution history for batch pipelines & imports (`pipeline_runs`).                        | Implemented (Pre-5.1)   |
 | `MediaEmbedding`           | Semantic embedding vector for a media item (pgvector).                                                | Planned (Phase 5)       |
-| `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Migration proposed      |
+| `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Deployed (Stage 5.3)    |
 | `ClusterAssignment`        | HDBSCAN cluster assignment and UMAP 2D coordinates.                                                   | Planned (Phase 8)       |
 | `Cluster`                  | Cluster metadata (label, description, colour).                                                        | Planned (Phase 8)       |
 | `RecommendationRecord`     | A single recommendation shown to the user.                                                            | Planned (Phase 5)       |
@@ -600,7 +600,7 @@ The 33 lifecycle and 34 taxonomy PostgreSQL cases passed on two separately verif
 
 ### 3.17 MediaSimilarity
 
-**Derived storage:** Migration `20261228000000_media_similarities` defines an initially empty cache. Deployment and initial population require separate approval.
+**Development verification (2026-12-29).** Migration `20261228000000_media_similarities` and one initial refresh produced 39,980 directed edges across 1,444 films and 555 shows. Exhaustive pgvector and independent double-precision rankings agreed on every neighbour and rank. The Prisma parameter round trip reproduced all 6,805 one-ULP score differences (maximum absolute difference `5.551115123125783e-17`). No stored neighbour fell outside the exact top 20.
 
 **Implemented computation:** `VectorRepository.computeSimilarityBatch` uses exact pgvector cosine distance in a read-only, repeatable-read transaction. Both endpoints must have a completed, active, non-stale embedding for the accepted model, matching the TMDB parent's revision and canonical input hash. Results identify each endpoint by media type, media UUID and embedding UUID. Ties use stable movie then TV UUID ordering. Each batch revalidates the catalogue, so the continuation cursor alone does not guarantee a single snapshot across a refresh.
 

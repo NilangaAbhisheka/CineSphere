@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 in progress. Stage 5.1 complete for the approved TMDB scope. The last verified development run covered all 1,999 eligible titles. The 3,636 UNKNOWN records remain excluded. Stage 5.2 adds opt-in daily synchronization.<br>
+**Status:** Stages 5.1–5.3 complete for the approved scope. The owner accepted the similarity assessment with limitations. Stage 5.4 user preference signals are in progress.<br>
 **Last Updated:** 2026-12-28<br>
 **Version:** 2.3
 
@@ -277,7 +277,7 @@ The following are explicitly outside the scope of this project and should not be
 | 4     | Statistics and Import/Export     | Statistics API and live UI (4.1–4.3 ✓), JSON/CSV data import (4.4 ✓), JSON/CSV data export (4.5 ✓)       | **Complete** |
 | 5.0   | Stage 5.0 Benchmark & TD-08      | Live seeding (5.0.3), two-model benchmark (5.0.4), TD-08 accepted (`all-mpnet-base-v2`, 768d)            | **Complete** |
 | 5.0.5 | Observability Foundation (Opt C) | `pipeline_runs` schema/migration, `ObservabilityModule`, `ImportService` tracking, V0.7.9 amendment      | **Complete** |
-| 5     | Recommendation Engine Foundation | Stage 5.1 complete for eligible TMDB records. Stage 5.2 daily sync implemented.                          | In Progress  |
+| 5     | Recommendation Engine Foundation | Stages 5.1–5.3 complete. Stage 5.4 user preference signals in progress.                                  | In Progress  |
 | 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Planned      |
 | 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Planned      |
 | 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Planned      |
@@ -286,7 +286,7 @@ The following are explicitly outside the scope of this project and should not be
 
 > See [`tasks.md`](../tasks.md) for detailed per-phase task lists with completion status.
 
-Stage 5.1 M1-A/M1-B and the approved TMDB-only M1-C scope are complete. Gate H executed and independently verified 1,999 promotions in 40 chunks on 2026-12-03 after exact-package owner approval. The remaining 3,636 catalogue rows are UNKNOWN; synthetic provenance work is deferred. M1-D and M2–M6 are complete for this scope. Stage 5.2 remains separate. See the Gate H section of the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md) for execution, independent verification and accepted limitations.
+Stage 5.1 M1-A/M1-B and the approved TMDB-only M1-C scope are complete. Gate H executed and independently verified 1,999 promotions in 40 chunks on 2026-12-03 after exact-package owner approval. The remaining 3,636 catalogue rows are UNKNOWN; synthetic provenance work is deferred. M1-D and M2–M6 are complete for this scope. See the Gate H section of the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md) for execution, independent verification and accepted limitations.
 
 ---
 
@@ -320,7 +320,7 @@ Phase 10 (Deployment) ← depends on Phase 9
 | M5.0.5    | Observability Foundation (Option C, OBS-1–OBS-4)                     | 5     | **Complete**                     |
 | M5.1      | Stage 5.1 embedding pipeline (`all-mpnet-base-v2`, 768d, V0.7.9)     | 5     | In Progress (M1-A/M1-B complete) |
 | M5.2      | Daily TMDB new-release discovery (`CatalogueSyncService`)            | 5     | Implemented                      |
-| M5.3–5.4  | Similarity precomputation, scoring & Data Quality checks             | 5     | Planned                          |
+| M5.3–5.4  | Similarity precomputation, preference signals and quality checks     | 5     | Similarity accepted, DQ pending  |
 | M5.5      | Power BI operational dashboards (Import mode over `reporting` views) | Obs   | Planned                          |
 | M6        | Movie Universe renders with real embedding data                      | 8     | Planned                          |
 | M7        | Full test suite passing                                              | 9     | In Progress                      |

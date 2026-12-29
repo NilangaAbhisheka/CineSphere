@@ -1,7 +1,7 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–4, Stage 5.0.4, observability and Stage 5.1 implemented locally.<br>
-**Last Updated:** 2026-12-28<br>
+**Status:** Phases 1–4 and Stages 5.0–5.3 complete for the approved scope. Stage 5.4 in progress.<br>
+**Last Updated:** 2026-12-29<br>
 **Version:** 2.3
 
 > This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Recommendation intelligence and Movie Universe remain pending.
@@ -39,11 +39,12 @@ flowchart TD
         API["REST API Layer"]
         Services["Business Logic Services"]
         PrismaClient["Prisma ORM Client"]
+        Similarity["VectorRepository · exact pgvector top 20"]
     end
 
     subgraph MLLayer["Python ML Inference CLI\n(ml/) — stateless JSONL subprocess"]
         EmbedGen["Embedding Inference\n(all-mpnet-base-v2, 768d)"]
-        Similarity["Similarity Computation\n(planned)"]
+        Preferences["Preference signals"]
         Clustering["HDBSCAN Clustering\n(planned)"]
         UMAP["UMAP 2D Reduction\n(viz only, planned)"]
         Scoring["Recommendation Scoring\n(planned)"]
@@ -61,6 +62,7 @@ flowchart TD
     UI -->|REST HTTP| API
     API --> Services
     Services --> PrismaClient
+    Services --> Similarity --> PrismaClient
     Services -->|HTTP| TMDB
     Services -->|HTTP (optional)| Ollama
     Services -->|spawn + JSONL| MLLayer
@@ -179,10 +181,10 @@ flowchart TD
 
 **Implemented Benchmark Outcome:** Stage 5.0.4 evaluated MiniLM and MPNet across 50 probes; TD-08 accepted MPNet. Nemotron was excluded by owner decision.
 
-**Planned Production ML Responsibilities (Phase 5+):**
+**Production ML responsibilities (implemented and planned):**
 
 - Generate semantic embeddings for catalogue items using Sentence Transformers.
-- Compute cosine similarity and precompute nearest-neighbour relationships.
+- Derive positive and negative preference vectors from eligible title embeddings. NestJS owns the similarity cache and its refresh.
 - Run HDBSCAN clustering on high-dimensional embedding space.
 - Run UMAP to generate 2D coordinates for visualization only.
 - Compute recommendation scores and taste profile snapshots.
@@ -361,9 +363,11 @@ Score = 0.35·S + 0.25·P + 0.20·M + 0.10·Q + 0.10·N
 A single averaged "user embedding" loses information about preference polarity. CineSphere maintains:
 
 - **Positive preference embedding:** weighted average of embeddings of titles rated highly or given positive feedback. Weights are proportional to rating or feedback strength.
-- **Negative preference embedding:** weighted average of embeddings of titles that were dropped, given negative feedback, or explicitly disliked.
+- **Negative preference embedding:** low personal ratings or explicit dislike. An unrated drop, an unscored watch and `already_watched` carry no negative weight.
 
-Both are computed by the Python ML layer and stored. The scoring model uses both.
+The stateless `ml/scripts/derive_preferences.py` CLI reads one JSONL snapshot from stdin. Each eligible movie or show contributes at most once. It returns separate weighted means, counts and a null vector for an absent or cancelling direction. NestJS integration and storage are pending.
+
+Personal ratings take precedence. Ratings of 7–10 contribute their value to the positive mean. Ratings of 1–4 contribute `11 − rating` to the negative mean. Half-steps from 4.5 to 6.5 are neutral. Without a rating, the initial weights are 10 positive for `watched_and_loved`, 10 negative for `watched_and_disappointed` and 7 negative for `not_my_type`. Interest, lack of interest and prior viewing do not imply a taste judgment. Feedback collection remains in Phase 6.
 
 ### 6.3 Diversity Modes
 

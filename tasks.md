@@ -11,9 +11,9 @@
 | Project           | CineSphere                                                                                                                                                                            |
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.2 complete)**                                                                                                                   |
-| Current Milestone | Stages 5.1 and 5.2 complete. Stage 5.3 API-side similarity refresh and telemetry implemented. Development migration, initial cache population and semantic acceptance remain pending. |
-| Last Updated      | 2026-12-28                                                                                                                                                                            |
+| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.3 complete)**                                                                                                                   |
+| Current Milestone | Stage 5.3 accepted with limitations. Stage 5.4 is in progress. Keep positive and negative signals separately. An unrated drop alone carries no preference weight. Ratings come first. |
+| Last Updated      | 2026-12-29                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    ██████░░░░░░░░░░  Stages 5.1–5.2 complete, Stage 5.3 in progress
+Phase 5  — Recommendation Engine Foundation    ██████░░░░░░░░░░  Stages 5.1–5.3 complete, Stage 5.4 in progress
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -806,24 +806,24 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 - [x] Implement embedding generation script (`ml/embeddings/`)
 - [x] Store embeddings in PostgreSQL via pgvector
 - [x] Support incremental embedding generation (missing and stale records, skipping current vectors)
-- [ ] Validate embedding quality on a sample
+- [x] Validate embedding quality on a sample (Stage 5.3).
 
-### 5.3 Similarity Computation
+### 5.3 Similarity Computation — accepted with limitations (2026-12-29)
 
 - [x] Implement exact cosine similarity using current, verified 768-dimensional embeddings. `VectorRepository.computeSimilarityBatch` returns up to 20 neighbours by default across movies and TV, excluding the source. Each read-only batch has its own snapshot.
 - [x] Implement exact top-20 precomputation and incremental refresh in `VectorRepository.refreshSimilarities`.
 - [x] Define the directed similarity cache and transactional replacement of changed lists.
 - [x] Verify the permanent cache migration on isolated PostgreSQL with pgvector, including both cascading foreign keys.
 - [x] Implement the [manual similarity refresh](README.md#similarity-refresh) with transactional success telemetry.
-- [ ] Obtain separate approval for development migration and initial cache population, then verify stored rankings.
-- [ ] Confirm neighbours are semantically sensible
+- [x] Applied `20261228000000_media_similarities` and refreshed once at `a659a51`. Run `bb42d6ac-23b3-421d-b46f-171165cdcd7b` succeeded. All 1,999 embeddings were preserved and all 39,980 directed neighbours matched the independently computed identities and ranks. See [storage verification](docs/DATABASE_DESIGN.md#317-mediasimilarity).
+- [x] Owner accepted the semantic sample. Across 15 movies and 15 shows, 48 of 150 top-five pairs were strong, 58 reasonable, 29 weak, 13 unrelated and 2 insufficiently described. Title overlap, sparse descriptions and franchise concentration limit relevance. These judgments describe a stratified sample, not personalized accuracy.
 
 ### 5.4 User Preference Signals
 
-- [ ] Derive positive preference embedding from rated/watched titles (weighted by rating)
-- [ ] Derive negative preference embedding from dropped/disliked feedback
-- [ ] Do not collapse to a single average embedding — maintain positive and negative separately
-- [ ] Update preference signals when library changes
+- [x] Compute separate rating-weighted means from supplied current movie and TV embeddings in the stateless Python CLI.
+- [x] Derive negative preferences from low ratings or explicit dislikes. An unrated `DROPPED` entry alone remains neutral.
+- [x] Preserve polarity, handle missing evidence and reject duplicate titles. See [preference representation](docs/ARCHITECTURE.md#62-user-preference-representation).
+- [ ] Connect NestJS to the current library and eligible embeddings, and refresh preference signals when inputs change.
 
 ### 5.5 Candidate Generation
 
