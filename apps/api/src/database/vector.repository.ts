@@ -1,9 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from './prisma.service.js';
-import { VectorExtensionStatus, VectorValidationResult } from '@cinesphere/shared';
+import {
+  EMBEDDING_DIMENSIONS,
+  VectorExtensionStatus,
+  VectorValidationResult,
+} from '@cinesphere/shared';
 import { Prisma } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { SimilarityTitle, VectorEmbeddingRepository } from './vector-embedding.repository.js';
+
+export interface PreferenceCandidate {
+  title: SimilarityTitle;
+  cosineSimilarity: number;
+}
+
+export const MAX_CANDIDATES = 500;
 
 export interface SimilarityRefresh {
   eligibleCount: number;
@@ -40,6 +51,48 @@ export class VectorRepository {
 
   constructor(private readonly prisma: PrismaService) {
     this.embeddings = new VectorEmbeddingRepository(prisma);
+  }
+
+  /** A preference centroid is not a catalogue title. Rank the full eligible set exactly. */
+  public async preferenceCandidates(
+    userId: string,
+    positive: number[],
+    take: number,
+  ): Promise<PreferenceCandidate[]> {
+    if (!isUUID(userId) || !Number.isInteger(take) || take < 1 || take > MAX_CANDIDATES)
+      throw new RangeError('INVALID_CANDIDATE_REQUEST');
+    const profile = this.serializeVector(positive, EMBEDDING_DIMENSIONS);
+    if (!profile.valid || !profile.serialized) throw new Error('INVALID_POSITIVE_PROFILE');
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const titles = await this.embeddings.similarityTitles(tx);
+        if (!titles.length) return [];
+        const byId = new Map(titles.map((title) => [title.embeddingId, title]));
+        // Viewing events belong to library entries. Exclude every status before LIMIT.
+        const rows = await tx.$queryRaw<{ id: string; distance: number }[]>`
+          WITH pool AS MATERIALIZED (
+            SELECT e.id, e.movie_id, e.tv_show_id, e.embedding
+            FROM media_embeddings e
+            WHERE e.id = ANY(${[...byId.keys()]}::uuid[])
+              AND NOT EXISTS (
+                SELECT 1 FROM user_library_entries l
+                WHERE l.user_id = ${userId}::uuid
+                  AND (l.movie_id = e.movie_id OR l.tv_show_id = e.tv_show_id)
+              )
+          )
+          SELECT id, embedding <=> ${profile.serialized}::vector AS distance FROM pool
+          ORDER BY distance, movie_id NULLS LAST, tv_show_id
+          LIMIT ${take}`;
+        return rows.map(({ id, distance }) => {
+          const title = byId.get(id);
+          if (!title || !Number.isFinite(distance)) throw new Error('INVALID_CANDIDATE_RESULT');
+          return { title, cosineSimilarity: this.distanceToSimilarity(distance) };
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
+    );
   }
 
   /** Exact cross-media neighbours. Each batch describes one read-only snapshot. */

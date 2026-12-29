@@ -11,8 +11,8 @@
 | Project           | CineSphere                                                                                                                                                                            |
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.3 complete)**                                                                                                                   |
-| Current Milestone | Stage 5.3 accepted with limitations. Stage 5.4 is in progress. Keep positive and negative signals separately. An unrated drop alone carries no preference weight. Ratings come first. |
+| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.5 complete)**                                                                                                                   |
+| Current Milestone | Stage 5.4 preference signals checked with isolated pgvector. Stage 5.5 candidate generation implemented locally. Stage 5.6 scoring is pending. Ratings take precedence over feedback. |
 | Last Updated      | 2026-12-29                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    ██████░░░░░░░░░░  Stages 5.1–5.3 complete, Stage 5.4 in progress
+Phase 5  — Recommendation Engine Foundation    ████████░░░░░░░░  Stages 5.1–5.5 implemented locally, Stage 5.6 pending
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -818,18 +818,18 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 - [x] Applied `20261228000000_media_similarities` and refreshed once at `a659a51`. Run `bb42d6ac-23b3-421d-b46f-171165cdcd7b` succeeded. All 1,999 embeddings were preserved and all 39,980 directed neighbours matched the independently computed identities and ranks. See [storage verification](docs/DATABASE_DESIGN.md#317-mediasimilarity).
 - [x] Owner accepted the semantic sample. Across 15 movies and 15 shows, 48 of 150 top-five pairs were strong, 58 reasonable, 29 weak, 13 unrelated and 2 insufficiently described. Title overlap, sparse descriptions and franchise concentration limit relevance. These judgments describe a stratified sample, not personalized accuracy.
 
-### 5.4 User Preference Signals
+### 5.4 User Preference Signals — verified on isolated PostgreSQL
 
 - [x] Compute separate rating-weighted means from supplied current movie and TV embeddings in the stateless Python CLI.
 - [x] Derive negative preferences from low ratings or explicit dislikes. An unrated `DROPPED` entry alone remains neutral.
 - [x] Preserve polarity, handle missing evidence and reject duplicate titles. See [preference representation](docs/ARCHITECTURE.md#62-user-preference-representation).
 - [x] Connect NestJS to the current library and eligible embeddings. Refresh on the next preference read when the committed inputs change, including after imports and removals.
 
-### 5.5 Candidate Generation
+### 5.5 Candidate Generation — verified locally
 
-- [ ] Generate candidate pool from similarity to positive preference profile
-- [ ] Filter out already-watched and already-library titles appropriately
-- [ ] Support configurable candidate pool size
+- [x] Rank current eligible movie and TV embeddings by exact cosine similarity to the positive profile. Return `NO_POSITIVE_PROFILE` when no positive direction exists.
+- [x] Exclude all current library entries, including watched titles, before limiting the pool.
+- [x] Accept a per-call pool size of 1–500 (default 100).
 
 ### 5.6 Baseline Scoring Model
 

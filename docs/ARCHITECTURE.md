@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–4 and Stages 5.0–5.3 complete for the approved scope. Stage 5.4 in progress.<br>
+**Status:** Phases 1–4 and Stages 5.0–5.4 complete for the approved scope. Stage 5.5 verified locally.<br>
 **Last Updated:** 2026-12-29<br>
 **Version:** 2.3
 
@@ -368,6 +368,12 @@ A single averaged "user embedding" loses information about preference polarity. 
 The stateless `ml/scripts/derive_preferences.py` CLI reads one JSONL snapshot from stdin. Each eligible movie or show contributes at most once. It returns separate weighted means, counts and a null vector for an absent or cancelling direction. The internal NestJS `PreferenceService.current()` reads the configured user’s title ratings and current eligible vectors in one read-only snapshot. The transaction closes before Python runs. The next read after a committed edit, import, removal or vector change derives fresh signals if the input changed. Only the latest successful result and its input digest are cached in memory. A failed refresh returns an error. No profile table or public endpoint is required.
 
 Personal ratings take precedence. Ratings of 7–10 contribute their value to the positive mean. Ratings of 1–4 contribute `11 − rating` to the negative mean. Half-steps from 4.5 to 6.5 are neutral. Without a rating, the initial weights are 10 positive for `watched_and_loved`, 10 negative for `watched_and_disappointed` and 7 negative for `not_my_type`. Interest, lack of interest and prior viewing do not imply a taste judgment. Feedback collection remains in Phase 6.
+
+#### Candidate retrieval
+
+The internal `CandidateService.generate(take)` requests the current positive profile. Without a positive direction it returns `NO_POSITIVE_PROFILE`. Otherwise, `VectorRepository` takes a separate read-only snapshot, applies the Stage 5.3 eligibility checks and excludes all current library entries before limiting results. Viewing events belong to these entries. A concurrent rating edit can affect the next call.
+
+The profile is a weighted mean, so the query ranks the full eligible set with pgvector cosine distance instead of merging cached title neighbours. Equal distances sort by movie first, then UUID within type. The pool defaults to 100 and accepts 1–500. An empty `READY` pool means no eligible titles remain outside the library. Stage 5.6 owns composite scoring.
 
 ### 6.3 Diversity Modes
 

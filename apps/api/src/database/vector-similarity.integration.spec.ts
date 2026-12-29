@@ -292,6 +292,52 @@ describe('exact pgvector similarity', () => {
     );
   });
 
+  it('excludes the user library before limiting exact cross-media profile matches', async () => {
+    const user = await db.user.create({ data: {} });
+    try {
+      const watched = await fixture('MOVIE', 1, 0);
+      const planned = await fixture('TV', 1, 0);
+      const dropped = await fixture('MOVIE', 1, 0);
+      const movie = await fixture('MOVIE', 0.8, 0.6);
+      const show = await fixture('TV', 0.8, 0.6, { id: watched });
+      const closer = await fixture('TV', 1, 0);
+      await fixture('MOVIE', 1, 0, { stale: true });
+      await fixture('TV', 1, 0, { provenance: 'UNKNOWN' });
+      await db.userLibraryEntry.createMany({
+        data: [
+          {
+            userId: user.id,
+            mediaType: 'MOVIE',
+            movieId: watched,
+            status: 'COMPLETED',
+            personalRating: 9,
+          },
+          { userId: user.id, mediaType: 'TV', tvShowId: planned, status: 'PLAN_TO_WATCH' },
+          { userId: user.id, mediaType: 'MOVIE', movieId: dropped, status: 'DROPPED' },
+        ],
+      });
+      const records = await repository.embeddings.preferenceSnapshot(user.id);
+      expect(records).toHaveLength(3);
+      const positive = records.find((r) => r.rating === 9)!.embedding;
+      const pool = (take: number) => repository.preferenceCandidates(user.id, positive, take);
+      const all = await pool(100);
+      expect(all.map((r) => r.title.mediaId)).toEqual([closer, movie, show]);
+      expect(all.map((r) => r.cosineSimilarity)).toEqual([
+        1,
+        expect.closeTo(0.8),
+        expect.closeTo(0.8),
+      ]);
+      expect(await pool(2)).toEqual(all.slice(0, 2));
+      await db.userLibraryEntry.create({
+        data: { userId: user.id, mediaType: 'TV', tvShowId: closer, status: 'WATCHING' },
+      });
+      expect(await pool(2)).toEqual(all.slice(1));
+      expect(await stored()).toEqual([]);
+    } finally {
+      await db.user.delete({ where: { id: user.id } });
+    }
+  });
+
   it('filters both sides by current canonical input, provenance, revision, model and lifecycle', async () => {
     const movie = await fixture('MOVIE', 1, 0);
     const show = await fixture('TV', 0, 1);
