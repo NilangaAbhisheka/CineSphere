@@ -45,17 +45,20 @@ describe('preference snapshot', () => {
       provenance: 'TMDB',
       genres: [],
       keywords: [],
-      personCredits: [],
       tagline: null,
       overview: 'Plot',
     };
     const active = {
       metadataRevision: 1,
-      contentHash: contentHash(input),
+      contentHash: contentHash({ ...input, cast: ['Alice', 'Éva'] }),
       id: 'movie',
       movieId: id,
       tvShowId: null,
     };
+    const readVectors = jest.fn().mockResolvedValue([
+      { id: 'show', value: '[0,1]' },
+      { id: 'movie', value: '[1,0]' },
+    ]);
     const tx = {
       $executeRaw: jest.fn(),
       userLibraryEntry: {
@@ -94,10 +97,17 @@ describe('preference snapshot', () => {
           { ...row, name: 'Title', originalName: null, firstAirDate: new Date('2020-01-01') },
         ],
       },
-      $queryRaw: jest.fn().mockResolvedValue([
-        { id: 'show', value: '[0,1]' },
-        { id: 'movie', value: '[1,0]' },
-      ]),
+      $queryRaw: jest.fn((sql: TemplateStringsArray, parent?: { sql: string }) => {
+        if (sql.join('').includes('person_credits')) {
+          if (parent?.sql === 'c."tvShowId"') return [];
+          return [
+            { id, name: 'Éva', tmdbId: 2 },
+            { id: 'different', name: 'Other', tmdbId: 3 },
+            { id, name: 'Alice', tmdbId: 1 },
+          ];
+        }
+        return readVectors();
+      }),
     };
     const $transaction = jest.fn(async (read: (client: typeof tx) => Promise<unknown>) => read(tx));
     const repo = new VectorEmbeddingRepository({ $transaction } as unknown as PrismaService);
@@ -121,7 +131,7 @@ describe('preference snapshot', () => {
     });
     active.contentHash = 'outdated';
     expect(await repo.preferenceSnapshot('owner')).toEqual([show]);
-    tx.$queryRaw.mockResolvedValueOnce([]);
+    readVectors.mockResolvedValueOnce([]);
     await expect(repo.preferenceSnapshot('owner')).rejects.toThrow('INVALID_PREFERENCE_SNAPSHOT');
   });
 });

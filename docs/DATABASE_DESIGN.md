@@ -1,6 +1,6 @@
 # CineSphere — Database Design
 
-**Status:** Development through Stage 5.6. Stage 5.7 migration tested only on isolated PostgreSQL.
+**Status:** Development through Stage 5.7. Recommendation history deployed on 2026-12-29.
 
 **Last Updated:** 2026-12-29
 
@@ -48,9 +48,9 @@
 | `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Deployed (Stage 5.3)    |
 | `ClusterAssignment`        | HDBSCAN cluster assignment and UMAP 2D coordinates.                                                   | Planned (Phase 8)       |
 | `Cluster`                  | Cluster metadata (label, description, colour).                                                        | Planned (Phase 8)       |
-| `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Isolated test (5.7)     |
-| `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Isolated test (5.7)     |
-| `RecommendationImpression` | One confirmed display event.                                                                          | Isolated test (5.7)     |
+| `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Development (5.7)       |
+| `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Development (5.7)       |
+| `RecommendationImpression` | One confirmed display event.                                                                          | Development (5.7)       |
 | `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Planned (Phase 6)       |
 | `TasteProfile`             | Current structured taste profile.                                                                     | Planned (Phase 6)       |
 | `TasteProfileSnapshot`     | Historical snapshots of the taste profile.                                                            | Planned (Phase 6)       |

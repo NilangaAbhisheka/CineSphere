@@ -6,14 +6,14 @@
 
 ## Project Overview
 
-| Field             | Value                                                                                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project           | CineSphere                                                                                                                                                                            |
-| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
-| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.7 verified)**                                                                                                                   |
-| Current Milestone | Stage 5.6 scoring published. Stage 5.7 recommendation storage and API verified using isolated PostgreSQL. The development migration and first recommendation run still need approval. |
-| Last Updated      | 2026-12-29                                                                                                                                                                            |
+| Field             | Value                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Project           | CineSphere                                                                                                                        |
+| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                 |
+| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                            |
+| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.7 verified)**                                                               |
+| Current Milestone | Stage 5.7 published and migrated on development. First personalized generation requires a positive profile and separate approval. |
+| Last Updated      | 2026-12-29                                                                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    ████████████████  Stages 5.1–5.7 implemented, development rollout pending
+Phase 5  — Recommendation Engine Foundation    ████████████████  Stages 5.1–5.7 implemented, first personalized run pending
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -850,7 +850,7 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 - [x] Record actual displays via `POST /api/recommendations/:id/impressions`
 - [x] Preserve historical recommendation records even when algorithm changes
 
-Verified on disposable PostgreSQL with synthetic titles. The private API requires migration `20261229000000_recommendation_history`. Development deployment and generation remain pending separate approval.
+Verified on disposable PostgreSQL with synthetic titles. The private API requires migration `20261229000000_recommendation_history`. Applied once on development on 2026-12-29 after a verified full restore. All 16 migration checksums matched, all 24 existing application table fingerprints were preserved and the three history tables were empty. First personalized generation remains pending.
 
 ---
 

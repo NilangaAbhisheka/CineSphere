@@ -59,10 +59,13 @@ export interface CurrentMedia {
   popularity: number | null;
   released: Date | null;
 }
+const taxonomy = {
+  genres: { select: { name: true } },
+  keywords: { select: { name: true } },
+} as const;
 const inputRelations = {
-  genres: true,
-  keywords: true,
-  personCredits: { include: { person: true } },
+  ...taxonomy,
+  personCredits: { select: { person: { select: { name: true, tmdbId: true } } } },
 } as const;
 type InputRow =
   | Prisma.MovieGetPayload<{ include: typeof inputRelations }>
@@ -455,8 +458,25 @@ export class VectorEmbeddingRepository {
         byParent.set(id, vector);
       }
       const ids = [...byParent.keys()];
-      for (let i = 0; i < ids.length; i += 128) {
-        const args = { where: { id: { in: ids.slice(i, i + 128) } }, include: inputRelations };
+      const parent = mediaType === 'MOVIE' ? Prisma.sql`c."movieId"` : Prisma.sql`c."tvShowId"`;
+      for (let i = 0; i < ids.length; i += 512) {
+        const batch = ids.slice(i, i + 512);
+        // Mirror toInput's UTF-8 ordering before transferring crowded casts to Node.
+        const cast = await tx.$queryRaw<{ id: string; name: string; tmdbId: number }[]>`
+          SELECT id, name, "tmdbId" FROM (
+            SELECT ${parent} AS id, p.name, p."tmdbId",
+              row_number() OVER (PARTITION BY ${parent}
+                ORDER BY convert_to(p.name, 'UTF8'), p."tmdbId") AS position
+            FROM person_credits c JOIN persons p ON p.id = c."personId"
+            WHERE ${parent} = ANY(${batch}::uuid[])
+          ) ranked WHERE position <= 5`;
+        const credits = new Map<string, InputRow['personCredits']>();
+        for (const person of cast) {
+          const list = credits.get(person.id) ?? [];
+          list.push({ person });
+          credits.set(person.id, list);
+        }
+        const args = { where: { id: { in: batch } }, include: taxonomy };
         const rows =
           mediaType === 'MOVIE' ? await tx.movie.findMany(args) : await tx.tvShow.findMany(args);
         for (const row of rows) {
@@ -467,7 +487,7 @@ export class VectorEmbeddingRepository {
             row.metadataRevision !== vector.metadataRevision
           )
             continue;
-          const input = this.toInput(row);
+          const input = this.toInput({ ...row, personCredits: credits.get(row.id) ?? [] });
           if (!hasUsableMetadata(input) || contentHash(input) !== vector.contentHash) continue;
           valid.set(vector.id, {
             displayTitle: input.title,

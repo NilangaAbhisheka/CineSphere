@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Preference signals, candidate retrieval and baseline scoring are verified on isolated PostgreSQL. Stage 5.7 storage and API passed isolated testing. Development deployment remains pending.
+**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Preference signals, candidate retrieval and baseline scoring are verified on isolated PostgreSQL. Stage 5.7 storage and API passed isolated testing. The Stage 5.7 migration is deployed on development. The first personalized run is pending.
 
 **What exists & is verified:**
 
