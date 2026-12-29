@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   CurrentRecommendations,
+  RecommendationEvaluation,
   RecommendationBatchDTO,
   RecommendationPreference,
 } from '@cinesphere/shared';
@@ -27,6 +28,13 @@ import { RecommendationsService } from './recommendations.service.js';
 @Controller('recommendations')
 export class RecommendationsController {
   constructor(private readonly service: RecommendationsService) {}
+
+  @Get('evaluation')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Evaluate saved rankings and compare algorithm versions' })
+  public evaluation(): Promise<RecommendationEvaluation> {
+    return this.service.evaluation();
+  }
 
   @Get('preference')
   @Header('Cache-Control', 'private, no-store')

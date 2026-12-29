@@ -12,8 +12,8 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Stage 6.1 published. Stage 6.2 implemented locally, migration pending.            |
-| Last Updated      | 2026-12-29                                                                        |
+| Current Milestone | Stage 6.2 published. Stage 6.3 verified locally. Two migrations pending.          |
+| Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (6.2 feedback implemented locally)
+Phase 6  — Recommendation Intelligence         In progress (6.3 evaluation verified locally)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -896,13 +896,15 @@ The API records append-only decisions and resolves one signal per title. Isolate
 
 ### 6.3 Recommendation Evaluation
 
-- [ ] Implement Precision@10 calculation
-- [ ] Implement NDCG@10 calculation
-- [ ] Track recommendation acceptance rate
-- [ ] Track watchlist conversion rate
-- [ ] Track eventual personal rating for recommended titles
-- [ ] Support versioned algorithm comparisons
-- [ ] Generate evaluation reports
+- [x] Implement Precision@10 calculation
+- [x] Implement NDCG@10 calculation
+- [x] Track recommendation acceptance rate
+- [x] Track watchlist conversion rate
+- [x] Track eventual personal rating for recommended titles
+- [x] Support versioned algorithm comparisons
+- [x] Generate evaluation reports
+
+The private `GET /api/recommendations/evaluation` report compares READY batches and algorithm versions. Local verification passed 38 unit tests and 55 isolated integration tests including library constraints. No personal evaluation has run. Development still needs separate approval for the Stage 6.2 feedback and Stage 6.3 watchlist migrations. Watchlist tracking starts at deployment with no historical backfill.
 
 ### 6.4 Recommendation Explanation
 

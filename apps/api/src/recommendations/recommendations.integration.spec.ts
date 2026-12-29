@@ -7,6 +7,8 @@ import { VectorRepository } from '../database/vector.repository.js';
 import { ScoringService } from '../library/scoring.service.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
 import { RecommendationsService } from './recommendations.service.js';
+import { evaluationSnapshot } from './evaluation-snapshot.js';
+import { evaluate } from './evaluation.js';
 import { recommendationFeedbackTypes } from '@cinesphere/shared';
 import { latestFeedback, suppressed, feedbackRating } from '../database/recommendation-feedback.js';
 
@@ -42,6 +44,116 @@ describe('recommendation history constraints', () => {
     } finally {
       await db.systemConfig.deleteMany({ where: { key: 'recommendation_diversity:' + userId } });
     }
+  });
+
+  it('reads a private empty report without producing a batch', async () => {
+    const userId = randomUUID();
+    const service = new RecommendationsService(
+      db,
+      { getUserId: () => userId } as SingleUserBootstrap,
+      {} as ScoringService,
+      new VectorRepository(db),
+      new PipelineTrackingService(db),
+      new ConfigService({ HOSTED_MODE: 'false' }),
+    );
+    expect(await service.evaluation()).toEqual({ batches: [], versions: [] });
+    expect(await db.recommendationBatch.count({ where: { userId } })).toBe(0);
+  });
+
+  it('credits a watchlist transition and later rating once, only after exposure', async () => {
+    const rollback = new Error('ROLLBACK_EVALUATION');
+    await expect(
+      db.$transaction(
+        async (tx) => {
+          const { id: userId } = await tx.user.create({ data: {} });
+          const tmdbId = 870000000 + Math.floor(Math.random() * 1000000);
+          const { id: movieId } = await tx.movie.create({ data: { title: 'Fixture', tmdbId } });
+          const { id: tvShowId } = await tx.tvShow.create({
+            data: { id: movieId, name: 'Same UUID', tmdbId },
+          });
+          for (const i of [1, 2, 3]) {
+            const batch = await tx.recommendationBatch.create({
+              data: {
+                userId,
+                status: 'READY',
+                algorithmVersion: 'v' + i,
+                weights: {},
+                generatedAt: new Date(i * 1000),
+              },
+            });
+            const record = await tx.recommendationRecord.create({
+              data: {
+                batchId: batch.id,
+                movieId,
+                rank: 1,
+                title: 'Fixture',
+                reason: 'Fixture',
+                semanticSimilarity: 1,
+                preferenceMatch: 1,
+                moodMatch: 1,
+                qualitySignal: 1,
+                noveltyScore: 1,
+                totalScore: 1,
+              },
+            });
+            for (const position of [1, 2])
+              await tx.recommendationImpression.create({
+                data: {
+                  recommendationId: record.id,
+                  id: randomUUID(),
+                  shownAt: new Date(i * 1000 + position),
+                  position,
+                },
+              });
+          }
+          const other = await tx.userLibraryEntry.create({
+            data: {
+              userId,
+              tvShowId,
+              mediaType: 'TV',
+              status: 'PLAN_TO_WATCH',
+              personalRating: 2,
+              createdAt: new Date(2500),
+            },
+          });
+          expect(
+            await tx.watchlistAddition.findUnique({ where: { libraryEntryId: other.id } }),
+          ).not.toBeNull();
+          const entry = await tx.userLibraryEntry.create({
+            data: {
+              userId,
+              movieId,
+              mediaType: 'MOVIE',
+              status: 'WATCHING',
+              createdAt: new Date(2500),
+            },
+          });
+          const where = { id: entry.id };
+          const report = async () => evaluate(await evaluationSnapshot(tx, userId));
+          expect((await report()).versions.map((v) => v.watchlistConversions)).toEqual([0, 0, 0]);
+          await tx.userLibraryEntry.update({ where, data: { status: 'PLAN_TO_WATCH' } });
+          const watch = { libraryEntryId: entry.id };
+          const first = await tx.watchlistAddition.findUniqueOrThrow({ where: watch });
+          for (const status of ['WATCHING', 'PLAN_TO_WATCH', 'COMPLETED'] as const)
+            await tx.userLibraryEntry.update({ where, data: { status, personalRating: 9 } });
+          expect(await tx.watchlistAddition.findUnique({ where: watch })).toEqual(first);
+          const { versions, batches } = await report();
+          expect(versions.map((v) => v.watchlistConversions)).toEqual([0, 1, 0]);
+          expect(versions.map((v) => v.meanPersonalRating)).toEqual([null, 9, null]);
+          expect(batches[1]).toMatchObject({
+            algorithmVersion: 'v2',
+            exposed: 1,
+            watchlistConversionRate: 1,
+            outcomes: [{ personalRating: 9, watchlisted: true }],
+          });
+          expect(await evaluationSnapshot(tx, randomUUID())).toEqual([]);
+          await tx.userLibraryEntry.delete({ where });
+          expect(await tx.watchlistAddition.findUnique({ where: watch })).toBeNull();
+          throw rollback;
+        },
+        { timeout: 20000 },
+      ),
+    ).rejects.toBe(rollback);
   });
 
   it('resolves feedback once per owner and title across batches, preserving retries and scores', async () => {

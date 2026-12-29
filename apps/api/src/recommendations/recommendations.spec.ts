@@ -105,6 +105,8 @@ describe('personal recommendation publication', () => {
   it('prevents hosted access before any personal query or run', async () => {
     const { service, db, tracker } = setup(true);
     await expect(service.current()).rejects.toMatchObject({ status: 403 });
+    await expect(service.evaluation()).rejects.toMatchObject({ status: 403 });
+    expect(db.$transaction).not.toHaveBeenCalled();
     await expect(
       service.feedback(randomUUID(), { eventId: randomUUID(), feedbackType: 'interested' }),
     ).rejects.toMatchObject({ status: 403 });
@@ -326,6 +328,12 @@ describe('personal recommendation publication', () => {
     await expect(service.feedback(id, input)).rejects.toThrow(
       /^Recommendation feedback unavailable$/,
     );
+  });
+  it('sanitizes evaluation failures without starting generation', async () => {
+    const { service, db, tracker } = setup();
+    db.$transaction.mockRejectedValueOnce(new Error('private'));
+    await expect(service.evaluation()).rejects.toThrow(/^Recommendation evaluation unavailable$/);
+    expect(tracker.startRun).not.toHaveBeenCalled();
   });
   it('requires ownership and allows only identical impression retries', async () => {
     const { service, db, userId } = setup();

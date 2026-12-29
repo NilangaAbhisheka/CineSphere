@@ -1,10 +1,10 @@
 # CineSphere — Database Design
 
-**Status:** Development through Stage 5.7. Recommendation history deployed on 2026-12-29.
+**Status:** Development through Stage 5.7. Stage 6.2 feedback and 6.3 watchlist migrations pending on development.
 
-**Last Updated:** 2026-12-29
+**Last Updated:** 2026-12-30
 
-**Version:** 1.5
+**Version:** 1.6
 
 > This document defines the CineSphere database architecture. Phase 1 foundation tables, Phase 2 catalogue tables, Phase 3 personal library tables and integrity triggers, and Phase 4 nullable episode progress watched_at migration are fully implemented and verified with PostgreSQL/Prisma migrations. Higher-phase tables remain design specifications.
 
@@ -392,6 +392,8 @@ To prevent duplicate person-to-movie or person-to-TV-show credits without confli
 | `notes`          | `TEXT` (nullable)                                           | Personal notes / review text                        |
 | `createdAt`      | `TIMESTAMPTZ(6)`                                            | Record creation timestamp                           |
 | `updatedAt`      | `TIMESTAMPTZ(6)`                                            | Record update timestamp                             |
+
+Migration `20261230010000_watchlist_additions` records the first observed entry into `PLAN_TO_WATCH` on insert or status transition. The `watchlist_additions` table stores `library_entry_id` (primary key, cascading FK) and `added_at` (server timestamp). Later transitions preserve the first timestamp. Deleting the entry removes its marker. No historical dates are inferred. The evaluation report reads these observations without changing recommendation history.
 
 **Integrity Constraints & Partial Unique Indexes:**
 

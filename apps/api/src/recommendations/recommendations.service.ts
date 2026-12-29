@@ -6,8 +6,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { evaluate } from './evaluation.js';
+import { evaluationSnapshot } from './evaluation-snapshot.js';
 import type {
   CurrentRecommendations,
+  RecommendationEvaluation,
   RecommendationPreference,
   RecommendationBatchDTO,
   RecommendationScoreBreakdown,
@@ -144,6 +147,22 @@ export class RecommendationsService {
       return { diversityMode };
     } catch {
       throw new ServiceUnavailableException('Recommendation preference unavailable');
+    }
+  }
+
+  public async evaluation(): Promise<RecommendationEvaluation> {
+    const userId = this.localUser();
+    try {
+      const batches = await this.db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+          return evaluationSnapshot(tx, userId);
+        },
+        { isolationLevel: 'RepeatableRead', timeout: 15000 },
+      );
+      return evaluate(batches);
+    } catch {
+      throw new ServiceUnavailableException('Recommendation evaluation unavailable');
     }
   }
 

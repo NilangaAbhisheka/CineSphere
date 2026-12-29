@@ -58,3 +58,34 @@ export interface RecommendationBatchDTO {
 
 export type CurrentRecommendations =
   RecommendationBatchDTO | { status: 'NOT_GENERATED'; items: [] };
+
+export interface RecommendationMetrics {
+  recommendations: number;
+  exposed: number;
+  judged: number;
+  judgedAt10: number;
+  precisionAt10: number | null;
+  ndcgAt10: number | null;
+  decisions: number;
+  accepted: number;
+  acceptanceRate: number | null;
+  watchlistConversions: number;
+  watchlistConversionRate: number | null;
+  ratings: number;
+  meanPersonalRating: number | null;
+}
+
+export interface RecommendationEvaluation {
+  batches: (RecommendationMetrics & {
+    batchId: string;
+    algorithmVersion: string;
+    generatedAt: string;
+    outcomes: { recommendationId: string; personalRating: number | null; watchlisted: boolean }[];
+  })[];
+  versions: (RecommendationMetrics & {
+    algorithmVersion: string;
+    batches: number;
+    precisionBatches: number;
+    ndcgBatches: number;
+  })[];
+}

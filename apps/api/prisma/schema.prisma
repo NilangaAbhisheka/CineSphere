@@ -293,8 +293,17 @@ model UserLibraryEntry {
   viewingEvents     ViewingEvent[]
   episodeProgresses EpisodeProgress[]
   seasonRatings     SeasonRating[]
+  watchlistAddition WatchlistAddition?
 
   @@map("user_library_entries")
+}
+
+model WatchlistAddition {
+  libraryEntryId String @id @map("library_entry_id") @db.Uuid
+  addedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("added_at") @db.Timestamptz(6)
+  libraryEntry UserLibraryEntry @relation(fields: [libraryEntryId], references: [id], onDelete: Cascade)
+
+  @@map("watchlist_additions")
 }
 
 model ViewingEvent {

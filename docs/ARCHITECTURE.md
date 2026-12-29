@@ -1,10 +1,10 @@
 # CineSphere — System Architecture
 
 **Status:** Phases 1–5 complete for the approved scope. Phase 6 in progress.<br>
-**Last Updated:** 2026-12-29<br>
-**Version:** 2.3
+**Last Updated:** 2026-12-30<br>
+**Version:** 2.4
 
-> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Recommendation intelligence and Movie Universe remain pending.
+> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Phase 6 extends the accepted baseline with diversity, feedback and evaluation. Movie Universe remains pending.
 
 The M1-C administrative workflow supports the explicitly authorized Gate E development policy as well as disposable rehearsal; its lower legacy test path remains disposable-only. Gate F.2 applied the two development receipt/recovery migrations, and Gate G prepared a fresh owner-review package without executing backfill. Gate H subsequently executed the exact approved package successfully; 3,636 excluded catalogue rows remain UNKNOWN. Its transaction, concurrency, authorization and recovery limits are documented in the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). It is not an application runtime path.
 
@@ -425,6 +425,16 @@ An optional category filters the scored pool before diversification. The first m
 A sparse category returns fewer items without fallback. Omitting the category includes unclassified candidates too. The standard eligibility checks and library exclusions apply throughout.
 
 The Phase 5 baseline produced an all-TV list. Semantic diversification can reduce repeated themes but imposes no movie or TV quotas. Existing `baseline-v1` batches keep their original ranks and scores.
+
+### 6.4 Recommendation Evaluation
+
+Stage 6.3 reads the local owner's READY batches, feedback, impressions and library in one read-only repeatable-read transaction. It reports each batch and groups comparisons by recorded algorithm version. This is observational evidence. Differences in exposure, mood, diversity mode and category can confound comparisons.
+
+- Each record counts once as exposed if it has an impression or feedback. For each typed title, only the newest generated batch with exposure strictly before library creation gets credit for the retained entry's current rating and first observed watchlist addition. Timestamp ties at millisecond precision receive no library credit. Repeated displays never multiply conversions.
+- Acceptance is interested or watched and loved divided by all latest per-record decisions except already watched. Watchlist conversion is credited additions divided by exposed records. It is a lower bound when tracking started late. Imports can also cause additions. Current ratings and retained library entries can change, so reports can change without modifying scores.
+- The evaluation rubric grades personal ratings of 9–10, 7–8.5, 4.5–6.5 and 1–4 as 3, 2, 1 and 0 respectively. Otherwise loved earns 3, interested 2 and explicit negative decisions 0. Prior viewing and missing feedback alone are unjudged. These grades never feed back into scoring.
+- Precision@10 counts grades ≥ 2 in the first ten stored ranks divided by ten. NDCG@10 discounts gain `2^grade − 1` by `log2(rank + 1)` and divides by the best ten gains in the entire batch. Unjudged ranks retain their slots with zero observed gain. Inspect `judgedAt10` for coverage.
+- Fewer than ten items or no top-ten judgments yields null for both metrics. Zero ideal gain yields null NDCG. Version rankings average defined batch values equally. Rates and mean personal ratings pool counts. Zero denominators yield null.
 
 ---
 
