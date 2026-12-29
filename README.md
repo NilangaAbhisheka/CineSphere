@@ -46,7 +46,7 @@ CineSphere addresses these problems for a single user who wants to own their ent
 | **Dashboard**          | Activity overview, continue watching, recent activity, and quick picks | Implemented (Phase 3.6)     |
 | **My Library**         | Track movies and TV shows with status, ratings, progress, and notes    | Implemented (Phase 3.5)     |
 | **Discover**           | Search, browse trending content, apply mood and genre filters          | Implemented (Phase 2)       |
-| **For You**            | Hybrid recommendation engine with diversity controls and explanations  | API available, UI planned   |
+| **For You**            | Hybrid recommendation engine with diversity controls and explanations  | API and saved list UI       |
 | **AI Taste Profile**   | Structured model of personal viewing preferences                       | Planned (Phase 6)           |
 | **Taste Evolution**    | Snapshots of preference changes over time                              | Planned (Phase 6)           |
 | **Movie Universe**     | Interactive 2D semantic map of movies powered by embeddings and PixiJS | Planned (Phase 8)           |
@@ -430,6 +430,8 @@ Run counters count eligible sources read, lists replaced and lists left unchange
 
 ### Personal recommendations
 
+Open **For You** (`/recommendations`) to see the latest saved list. Each card explains the strongest scoring factors. Expand **Score breakdown** to see weighted points out of 100. Diversity can change the order without changing those scores. If the saved weights are unavailable, the card displays the original reason. Opening the page does not generate a list or record an impression.
+
 Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The first baseline batch was generated and verified on development. Hosted mode refuses these personal endpoints.
 
 - `POST /api/recommendations/generate` accepts `{}` or, for example, `{"limit":10,"mood":"light","diversityMode":"experimental"}`. The limit defaults to 10 and ranges from 1 to 50. Optional moods are `light`, `tense`, `adventurous`, `romantic` and `reflective`. Choose `safe` (Familiar), `balanced` (default) or `experimental` for this request. Each successful request saves ranks, scores and reasons. A less repetitive title can outrank a higher-scoring title.
@@ -442,8 +444,8 @@ Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Recommendation UI, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
-- Phase 6 explanations and Taste Profile
+- Generation, preference and feedback controls in the recommendation UI, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
+- Phase 6 Taste Profile and Taste Evolution
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening

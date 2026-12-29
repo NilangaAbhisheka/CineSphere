@@ -11,6 +11,7 @@ export function Navbar() {
   const navItems = [
     { label: 'Dashboard', href: '/' },
     { label: 'Discover', href: '/discover' },
+    { label: 'For You', href: '/recommendations' },
     { label: 'My Library', href: '/library' },
     { label: 'Statistics', href: '/statistics' },
   ];

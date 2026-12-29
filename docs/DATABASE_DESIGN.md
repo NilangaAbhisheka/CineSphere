@@ -666,7 +666,7 @@ The cache describes the last committed refresh. Readers must check both endpoint
 Migration `20261229000000_recommendation_history` adds three append-only tables. The existing catalogue and embeddings are unchanged.
 
 - `recommendation_batches` stores a UUID, restricted user FK, generation timestamp, algorithm version, weights, mood, diversity mode, source and status. The latest batch is selected by owner, descending timestamp and descending UUID. The accepted `baseline-v1` batch remains immutable. New `diversity-v1` batches store the chosen mode and effective weights. Categorized `discovery-v1` batches also record the category in `source`. Other batches retain `content_based`. Read records by rank because post-scoring diversification can change their order. Empty batches distinguish a missing positive profile from an exhausted candidate pool.
-- `recommendation_records` stores a UUID, restricted batch FK, exactly one restricted movie or TV FK, one-based rank, title and poster snapshots, reason, five component scores and total. Scores must be in [0, 1]. Rank and each typed title are unique per batch.
+- `recommendation_records` stores a UUID, restricted batch FK, exactly one restricted movie or TV FK, one-based rank, title and poster snapshots, immutable reason, five component scores and total. Scores must be in [0, 1]. Rank and each typed title are unique per batch.
 - Generation commits records and successful pipeline counters together. The service rejects overlapping requests in one process and rechecks candidate eligibility and library exclusion at the publication snapshot. Concurrent changes after that snapshot are reflected by later generation.
 
 ### 3.21 RecommendationImpression

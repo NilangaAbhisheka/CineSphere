@@ -1,6 +1,7 @@
 import {
   ActivityTimelineData,
   ContinueWatchingItem,
+  CurrentRecommendations,
   CreateEpisodeProgressRequest,
   CreateLibraryEntryRequest,
   CreateSeasonRatingRequest,
@@ -464,6 +465,10 @@ class ApiClient {
   }
 
   // ── Dashboard Endpoints ──────────────────────────────────────────────────────
+
+  public getRecommendations(signal?: AbortSignal): Promise<CurrentRecommendations> {
+    return this.request<CurrentRecommendations>('/recommendations', undefined, signal);
+  }
 
   public async getDashboardOverview(signal?: AbortSignal): Promise<DashboardOverviewResponse> {
     return this.request<DashboardOverviewResponse>('/dashboard/overview', undefined, signal);

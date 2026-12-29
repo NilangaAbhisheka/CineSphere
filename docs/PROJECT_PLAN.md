@@ -1,8 +1,8 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Stage 6.1 diversity and 6.2 feedback published. Stage 6.3 evaluation implemented locally. Feedback and watchlist migrations await development approval.<br>
+**Status:** Phase 5 accepted with documented limitations. Stages 6.1–6.3 published. Stage 6.4 explanations and saved recommendation cards implemented locally. Feedback and watchlist migrations await development approval.<br>
 **Last Updated:** 2026-12-30<br>
-**Version:** 2.4
+**Version:** 2.5
 
 ---
 

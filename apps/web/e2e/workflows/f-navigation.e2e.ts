@@ -19,7 +19,7 @@ test.describe('Workflow F — Navigation and Page Integration', () => {
       createdEntryIds.length = 0;
     }
   });
-  test('F1: All 4 nav links are accessible and navigate correctly', async ({ page }) => {
+  test('F1: All 5 nav links are accessible and navigate correctly', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
@@ -37,6 +37,14 @@ test.describe('Workflow F — Navigation and Page Integration', () => {
     await page.waitForLoadState('networkidle');
     await expect(page).toHaveURL(/\/discover/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Discover Entertainment' })).toBeVisible();
+
+    await page.route('**/api/recommendations', (route) =>
+      route.fulfill({ json: { status: 'NOT_GENERATED', items: [] } }),
+    );
+    await navbar.getByRole('link', { name: 'For You' }).click();
+    await expect(page).toHaveURL(/\/recommendations$/);
+    await expect(page.getByRole('heading', { name: 'For You' })).toBeVisible();
+    await expect(page.getByText('No saved recommendations yet.')).toBeVisible();
 
     // My Library
     await navbar.getByRole('link', { name: /Library/i }).click();

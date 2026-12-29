@@ -2,7 +2,7 @@
 
 **Status:** Phases 1–5 complete for the approved scope. Phase 6 in progress.<br>
 **Last Updated:** 2026-12-30<br>
-**Version:** 2.4
+**Version:** 2.5
 
 > This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Phase 6 extends the accepted baseline with diversity, feedback and evaluation. Movie Universe remains pending.
 
@@ -84,6 +84,7 @@ flowchart TD
 **Implemented Routes & Pages:**
 
 - `/` — Personal Dashboard with Viewing Summary cards, Continue Watching section (progress bars, next-episode calculations), Recent Activity feed, and Quick Picks catalogue recommendations.
+- `/recommendations` — For You displays the latest saved recommendations with score explanations. This read-only page does not generate lists, acknowledge impressions or submit feedback.
 - `/discover` — TMDB search, curated popular/trending content, genre/year filters, and catalogue browsing with debounced search input.
 - `/library` — My Library page with 5 status tabs (All, Watching, Plan to Watch, Completed, Dropped), media type filtering, sorting, pagination, and empty/error states.
 - `/statistics` — Personal viewing analytics and tracking intelligence with live backend API integration: Summary cards, Genre distribution, Viewing activity timeline, and Personal rating distribution with loading skeletons and retry error handling.
@@ -435,6 +436,12 @@ Stage 6.3 reads the local owner's READY batches, feedback, impressions and libra
 - The evaluation rubric grades personal ratings of 9–10, 7–8.5, 4.5–6.5 and 1–4 as 3, 2, 1 and 0 respectively. Otherwise loved earns 3, interested 2 and explicit negative decisions 0. Prior viewing and missing feedback alone are unjudged. These grades never feed back into scoring.
 - Precision@10 counts grades ≥ 2 in the first ten stored ranks divided by ten. NDCG@10 discounts gain `2^grade − 1` by `log2(rank + 1)` and divides by the best ten gains in the entire batch. Unjudged ranks retain their slots with zero observed gain. Inspect `judgedAt10` for coverage.
 - Fewer than ten items or no top-ten judgments yields null for both metrics. Zero ideal gain yields null NDCG. Version rankings average defined batch values equally. Rates and mean personal ratings pool counts. Zero denominators yield null.
+
+### 6.5 Recommendation Explanations
+
+Stage 6.4 uses the five saved component scores and the batch's effective weights. NestJS multiplies each score by its weight, orders contributions from largest to smallest and describes the leading contributors, including ties. Neutral mood and preference values are labelled explicitly. Midpoint quality and novelty values can reflect missing inputs, so the explanation avoids inferring their cause. No language model or current preference lookup is involved.
+
+New records store the summary as their reason. Reads preserve the original reason and return a separate `explanation` with the summary and ordered contributions. Missing or invalid weights yield `null` and the UI falls back to the saved reason. The web app scales contributions to points out of 100 and rounds for display only. They explain relevance, while the stored rank also reflects any diversification.
 
 ---
 

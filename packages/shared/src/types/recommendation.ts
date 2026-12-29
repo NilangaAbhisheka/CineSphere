@@ -40,7 +40,13 @@ export interface RecommendationItemDTO {
   diversityMode: DiversityMode;
 }
 
+export interface RecommendationExplanation {
+  summary: string;
+  factors: { label: string; contribution: number }[];
+}
+
 export interface StoredRecommendation extends RecommendationItemDTO {
+  explanation: RecommendationExplanation | null;
   feedbackType: RecommendationFeedbackType | null;
   id: string;
   rank: number;

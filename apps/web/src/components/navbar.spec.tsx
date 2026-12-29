@@ -45,11 +45,15 @@ describe('Navbar', () => {
     expect(brandLink).toHaveAttribute('href', '/');
   });
 
-  it('renders all four navigation items on desktop', () => {
+  it('renders all five navigation items on desktop', () => {
     render(<Navbar />);
 
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'Discover' })).toHaveAttribute('href', '/discover');
+    expect(screen.getByRole('link', { name: 'For You' })).toHaveAttribute(
+      'href',
+      '/recommendations',
+    );
     expect(screen.getByRole('link', { name: 'My Library' })).toHaveAttribute('href', '/library');
     expect(screen.getByRole('link', { name: 'Statistics' })).toHaveAttribute('href', '/statistics');
   });

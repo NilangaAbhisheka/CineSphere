@@ -276,6 +276,33 @@ describe('personal recommendation publication', () => {
       recentRecommendations: [{ mediaType: 'TV', mediaId: title.mediaId }],
     });
     expect(result.items).toHaveLength(1);
+    expect(result.items[0].explanation?.factors[0]).toEqual({
+      label: 'Similarity to your favourites',
+      contribution: 0.7,
+    });
+    batch.findFirst.mockResolvedValue({
+      ...result,
+      source: 'content_based',
+      generatedAt: new Date(),
+      weights: { S: 0, P: 0, M: 0, Q: 1, N: 0 },
+      records: [
+        {
+          ...score,
+          totalScore: 0.4,
+          reason: 'Historical reason',
+          feedback: [],
+          tvShowId: title.mediaId,
+        },
+      ],
+    });
+    expect(await service.current()).toMatchObject({
+      items: [
+        {
+          reason: 'Historical reason',
+          explanation: { summary: expect.stringContaining('Catalogue quality') },
+        },
+      ],
+    });
     expect(result.items[0]).toMatchObject({
       rank: 1,
       score,

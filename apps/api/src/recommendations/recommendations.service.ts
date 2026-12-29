@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { explain, savedWeights } from './explanation.js';
 import { evaluate } from './evaluation.js';
 import { evaluationSnapshot } from './evaluation-snapshot.js';
 import type {
@@ -13,7 +14,6 @@ import type {
   RecommendationEvaluation,
   RecommendationPreference,
   RecommendationBatchDTO,
-  RecommendationScoreBreakdown,
 } from '@cinesphere/shared';
 import { discoveryCategories } from '@cinesphere/shared';
 import type { Prisma } from '@prisma/client';
@@ -43,6 +43,7 @@ function present(
 ): RecommendationBatchDTO {
   if (batch.status !== 'READY' && batch.status !== 'NO_POSITIVE_PROFILE')
     throw new Error('INVALID_BATCH');
+  const weights = savedWeights(batch.weights);
   const mode = batch.diversityMode;
   if (mode !== 'balanced' && mode !== 'safe' && mode !== 'experimental')
     throw new Error('INVALID_DIVERSITY_MODE');
@@ -62,6 +63,7 @@ function present(
       title: r.title,
       posterPath: r.posterPath,
       reason: r.reason,
+      explanation: weights ? explain(r, weights) : null,
       diversityMode: mode,
       score: {
         semanticSimilarity: r.semanticSimilarity,
@@ -73,31 +75,6 @@ function present(
       },
     })),
   };
-}
-
-function reason(
-  score: RecommendationScoreBreakdown,
-  weights: ReturnType<typeof modeWeights>,
-): string {
-  const signals: [number, string][] = [
-    [weights.S * score.semanticSimilarity, 'Similarity to your positively rated titles'],
-    [
-      weights.P * score.preferenceMatch,
-      score.preferenceMatch === 0.5
-        ? 'The neutral preference score'
-        : 'Genre and keyword preferences',
-    ],
-    [
-      weights.M * score.moodMatch,
-      score.moodMatch === 0.5 ? 'The neutral mood score' : 'Mood match',
-    ],
-    [weights.Q * score.qualitySignal, 'The quality score'],
-    [weights.N * score.noveltyScore, 'The novelty score'],
-  ];
-  const [value, label] = signals.sort((a, b) => b[0] - a[0])[0];
-  return value > 0
-    ? label + ' contributed most to the score.'
-    : 'Selected from the eligible candidate pool.';
 }
 
 @Injectable()
@@ -307,7 +284,7 @@ export class RecommendationsService {
         tvShowId: title.mediaType === 'TV' ? title.mediaId : null,
         title: item.displayTitle,
         posterPath: item.posterPath,
-        reason: reason(score, weights),
+        reason: explain(score, weights).summary,
         ...score,
       };
     });
