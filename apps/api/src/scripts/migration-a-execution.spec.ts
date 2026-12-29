@@ -129,7 +129,12 @@ describe('Migration A fail-closed authorization', () => {
           '20261204090000_m1d_taxonomy_rename_integrity',
         ].map((m) => `migrations/${m}/migration.sql`),
       ]) {
-        const bytes = fs.readFileSync(path.join(source, name));
+        // Migration A pins the pre-similarity Prisma schema.
+        const bytes = fs.readFileSync(
+          name === 'schema.prisma'
+            ? path.join(__dirname, 'fixtures/migration-a.prisma')
+            : path.join(source, name),
+        );
         files[name] = createHash('sha256').update(bytes).digest('hex');
         fs.mkdirSync(path.dirname(path.join(bundle, name)), { recursive: true });
         fs.writeFileSync(path.join(bundle, name), bytes);

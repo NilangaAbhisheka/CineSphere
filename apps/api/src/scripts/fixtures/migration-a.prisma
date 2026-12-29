@@ -1,0 +1,440 @@
+// ==============================================================================
+// CineSphere — Prisma Schema
+// ==============================================================================
+// Phase 1: Foundation tables (User, SystemConfig)
+// Phase 2A: Catalogue tables (Movie, TvShow, Season, Episode, Genre, Keyword,
+//           Person, PersonCredit)
+//
+// ARCHITECTURE NOTES:
+//   - Vector operations are isolated in VectorRepository using parameterized raw SQL.
+//     TD-08 is resolved (sentence-transformers/all-mpnet-base-v2, 768 dimensions);
+//     Stage 5.1 vector storage (media_embeddings) will use PostgreSQL pgvector.
+//   - PersonCredit uses a nullable movieId / tvShowId pair.
+//     The database enforces exactly-one-of via a CHECK constraint in the migration.
+//     Prisma cannot express this constraint natively; it is documented and preserved
+//     in migration SQL.
+//   - Genre and Keyword records are shared between Movie and TvShow via implicit
+//     many-to-many join tables (Prisma generates _MovieToGenre, _TvShowToGenre,
+//     _MovieToKeyword, _TvShowToKeyword automatically).
+// ==============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Foundation ────────────────────────────────────────────────────────────────
+
+model User {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  displayName String   @default("CineSphere User") @db.VarChar(100)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  libraryEntries UserLibraryEntry[]
+
+  @@map("users")
+}
+
+model SystemConfig {
+  key       String   @id @db.VarChar(100)
+  value     String   @db.Text
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("system_configs")
+}
+
+// ── Catalogue: Genres & Keywords ──────────────────────────────────────────────
+
+model Genre {
+  tmdbId Int    @id
+  name   String @db.VarChar(100)
+
+  movies  Movie[]
+  tvShows TvShow[]
+
+  @@map("genres")
+}
+
+model Keyword {
+  tmdbId Int    @id
+  name   String @db.VarChar(255)
+
+  movies  Movie[]
+  tvShows TvShow[]
+
+  @@map("keywords")
+}
+
+// ── Catalogue: Provenance ─────────────────────────────────────────────────────
+
+enum CatalogueProvenance {
+  TMDB
+  SYNTHETIC
+  UNKNOWN
+}
+
+// ── Catalogue: Movie ──────────────────────────────────────────────────────────
+
+model Movie {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tmdbId           Int                 @unique
+  title            String              @db.VarChar(500)
+  originalTitle    String?             @db.VarChar(500)
+  overview         String?             @db.Text
+  tagline          String?             @db.Text
+  status           String?             @db.VarChar(50)
+  releaseDate      DateTime?           @db.Date
+  runtime          Int? // minutes
+  originalLanguage String?             @db.VarChar(10)
+  popularity       Float?
+  voteAverage      Float?
+  voteCount        Int?
+  posterPath       String?             @db.VarChar(255)
+  backdropPath     String?             @db.VarChar(255)
+  adult            Boolean             @default(false)
+  provenance       CatalogueProvenance @default(UNKNOWN)
+  metadataRevision Int                 @default(0) @map("metadata_revision")
+  createdAt        DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  syncedAt         DateTime?           @db.Timestamptz(6)
+
+  genres         Genre[]
+  keywords       Keyword[]
+  personCredits  PersonCredit[]
+  libraryEntries UserLibraryEntry[]
+
+  @@index([popularity])
+  @@index([provenance], map: "idx_movies_provenance")
+  @@map("movies")
+}
+
+// Atomic receipts for the administrative M1-C provenance backfill. Written in the
+// same transaction as each chunk, so recovery never infers ownership from row state.
+model ProvenanceBackfillChunk {
+  runId        String   @map("run_id") @db.Uuid
+  chunkId      Int      @map("chunk_id")
+  planDigest   String   @map("plan_digest") @db.VarChar(64)
+  candidateIds String[] @map("candidate_ids") @db.Uuid
+  recoveredIds String[] @default([]) @map("recovered_ids") @db.Uuid
+  committedAt  DateTime @default(now()) @map("committed_at") @db.Timestamptz(6)
+
+  @@id([runId, chunkId])
+  @@map("provenance_backfill_chunks")
+}
+
+// ── Catalogue: TV Show ────────────────────────────────────────────────────────
+
+model TvShow {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tmdbId           Int                 @unique
+  name             String              @db.VarChar(500)
+  originalName     String?             @db.VarChar(500)
+  overview         String?             @db.Text
+  tagline          String?             @db.Text
+  firstAirDate     DateTime?           @db.Date
+  lastAirDate      DateTime?           @db.Date
+  originalLanguage String?             @db.VarChar(10)
+  popularity       Float?
+  voteAverage      Float?
+  voteCount        Int?
+  posterPath       String?             @db.VarChar(255)
+  backdropPath     String?             @db.VarChar(255)
+  status           String?             @db.VarChar(50)
+  numberOfSeasons  Int?
+  numberOfEpisodes Int?
+  provenance       CatalogueProvenance @default(UNKNOWN)
+  metadataRevision Int                 @default(0) @map("metadata_revision")
+  createdAt        DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  syncedAt         DateTime?           @db.Timestamptz(6)
+
+  genres         Genre[]
+  keywords       Keyword[]
+  seasons        Season[]
+  personCredits  PersonCredit[]
+  libraryEntries UserLibraryEntry[]
+
+  @@index([popularity])
+  @@index([provenance], map: "idx_tv_shows_provenance")
+  @@map("tv_shows")
+}
+
+// ── Catalogue: Season ─────────────────────────────────────────────────────────
+
+model Season {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tmdbId       Int?      @unique // TMDB season IDs can be absent for special seasons, unique when present
+  seasonNumber Int
+  name         String?   @db.VarChar(255)
+  overview     String?   @db.Text
+  posterPath   String?   @db.VarChar(255)
+  airDate      DateTime? @db.Date
+
+  tvShowId String @db.Uuid
+  tvShow   TvShow @relation(fields: [tvShowId], references: [id], onDelete: Cascade)
+
+  episodes      Episode[]
+  seasonRatings SeasonRating[]
+
+  // A season number must be unique within a TV show (supports season 0 / specials)
+  @@unique([tvShowId, seasonNumber])
+  @@index([tvShowId])
+  @@map("seasons")
+}
+
+// ── Catalogue: Episode ────────────────────────────────────────────────────────
+
+model Episode {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tmdbId        Int?      @unique // TMDB episode IDs can be absent, unique when present
+  episodeNumber Int
+  name          String?   @db.VarChar(255)
+  overview      String?   @db.Text
+  airDate       DateTime? @db.Date
+  runtime       Int? // minutes
+
+  seasonId String @db.Uuid
+  season   Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+
+  episodeProgresses EpisodeProgress[]
+
+  // Episode number must be unique within a season
+  @@unique([seasonId, episodeNumber])
+  @@index([seasonId])
+  @@map("episodes")
+}
+
+// ── Catalogue: People ─────────────────────────────────────────────────────────
+
+model Person {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tmdbId    Int      @unique
+  name      String   @db.VarChar(255)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  personCredits PersonCredit[]
+
+  @@map("persons")
+}
+
+// ── Catalogue: PersonCredit ───────────────────────────────────────────────────
+//
+// A single combined table for movie AND TV show cast appearances.
+//
+// CONSTRAINT: Exactly one of movieId or tvShowId must be non-null.
+//   This is enforced by a PostgreSQL CHECK constraint in the migration:
+//     CHECK (
+//       (movie_id IS NOT NULL AND tv_show_id IS NULL) OR
+//       (movie_id IS NULL AND tv_show_id IS NOT NULL)
+//     )
+//   Prisma cannot express this directly; it is documented here and present in
+//   the migration SQL.
+//
+// UNIQUENESS: A person may appear only once per movie and once per TV show.
+//   Enforced by unique constraints on (person_id, movie_id) and
+//   (person_id, tv_show_id) respectively (with NULLs excluded via partial index).
+//
+model PersonCredit {
+  id       String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  personId String  @db.Uuid
+  movieId  String? @db.Uuid
+  tvShowId String? @db.Uuid
+
+  person Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  movie  Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  tvShow TvShow? @relation(fields: [tvShowId], references: [id], onDelete: Cascade)
+
+  // Index for "all credits belonging to a person"
+  @@index([personId])
+  @@map("person_credits")
+}
+
+// ── Phase 3: Enums ────────────────────────────────────────────────────────────
+
+enum MediaType {
+  MOVIE
+  TV
+}
+
+enum LibraryStatus {
+  PLAN_TO_WATCH
+  WATCHING
+  COMPLETED
+  DROPPED
+}
+
+// ── Phase 3: Personal Library Models ──────────────────────────────────────────
+
+model UserLibraryEntry {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  mediaType      MediaType     @map("media_type")
+  movieId        String?       @map("movie_id") @db.Uuid
+  tvShowId       String?       @map("tv_show_id") @db.Uuid
+  status         LibraryStatus @map("status")
+  personalRating Decimal?      @map("personal_rating") @db.Decimal(4, 2)
+  notes          String?       @map("notes") @db.Text
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie  Movie?  @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  tvShow TvShow? @relation(fields: [tvShowId], references: [id], onDelete: Restrict)
+
+  viewingEvents     ViewingEvent[]
+  episodeProgresses EpisodeProgress[]
+  seasonRatings     SeasonRating[]
+
+  @@map("user_library_entries")
+}
+
+model ViewingEvent {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  libraryEntryId String   @map("library_entry_id") @db.Uuid
+  watchedAt      DateTime @default(now()) @map("watched_at") @db.Timestamptz(6)
+  rating         Decimal? @map("rating") @db.Decimal(4, 2)
+  notes          String?  @map("notes") @db.Text
+
+  libraryEntry UserLibraryEntry @relation(fields: [libraryEntryId], references: [id], onDelete: Cascade)
+
+  @@map("viewing_events")
+}
+
+model EpisodeProgress {
+  libraryEntryId String    @map("library_entry_id") @db.Uuid
+  episodeId      String    @map("episode_id") @db.Uuid
+  watchedAt      DateTime? @default(now()) @map("watched_at") @db.Timestamptz(6)
+
+  libraryEntry UserLibraryEntry @relation(fields: [libraryEntryId], references: [id], onDelete: Cascade)
+  episode      Episode          @relation(fields: [episodeId], references: [id], onDelete: Restrict)
+
+  @@id([libraryEntryId, episodeId])
+  @@map("episode_progress")
+}
+
+model SeasonRating {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  libraryEntryId String   @map("library_entry_id") @db.Uuid
+  seasonId       String   @map("season_id") @db.Uuid
+  rating         Decimal  @map("rating") @db.Decimal(4, 2)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  libraryEntry UserLibraryEntry @relation(fields: [libraryEntryId], references: [id], onDelete: Cascade)
+  season       Season           @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+
+  @@unique([libraryEntryId, seasonId])
+  @@map("season_ratings")
+}
+
+// ── Observability Foundation (Option C): Pipeline Execution Tracking ─────────
+//
+// Operational telemetry for batch pipelines, imports, and future ML/sync runs.
+// Intentionally decoupled from personal library and catalogue tables (no FKs).
+//
+// DATABASE CONSTRAINTS & PARTIAL INDEX (enforced in migration SQL):
+//   - chk_pipeline_runs_counters_non_negative: all record counters >= 0
+//   - chk_pipeline_runs_completed_after_started: completed_at IS NULL OR completed_at >= started_at
+//   - chk_pipeline_runs_lifecycle_consistency:
+//       (status = 'RUNNING' AND completed_at IS NULL) OR
+//       (status <> 'RUNNING' AND completed_at IS NOT NULL)
+//   - idx_pipeline_runs_active_heartbeat:
+//       partial index on (heartbeat_at, started_at) WHERE status = 'RUNNING'
+//
+enum PipelineRunStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL_SUCCESS
+  FAILED
+  TIMED_OUT
+}
+
+enum PipelineTriggerType {
+  MANUAL
+  SCHEDULED
+  SYSTEM
+  CLI
+}
+
+model PipelineRun {
+  generatedEmbeddings MediaEmbedding[]
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  pipelineName        String              @map("pipeline_name") @db.VarChar(80)
+  triggerType         PipelineTriggerType @map("trigger_type")
+  status              PipelineRunStatus   @default(RUNNING) @map("status")
+  startedAt           DateTime            @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt         DateTime?           @map("completed_at") @db.Timestamptz(6)
+  heartbeatAt         DateTime?           @map("heartbeat_at") @db.Timestamptz(6)
+  recordsRead         Int                 @default(0) @map("records_read")
+  recordsInserted     Int                 @default(0) @map("records_inserted")
+  recordsUpdated      Int                 @default(0) @map("records_updated")
+  recordsSkipped      Int                 @default(0) @map("records_skipped")
+  recordsRejected     Int                 @default(0) @map("records_rejected")
+  errorCode           String?             @map("error_code") @db.VarChar(80)
+  errorSummary        String?             @map("error_summary") @db.Text
+  metadata            Json?               @map("metadata") @db.JsonB
+  updatedAt           DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([pipelineName, startedAt(sort: Desc)], map: "idx_pipeline_runs_name_started")
+  @@index([status, startedAt(sort: Desc)], map: "idx_pipeline_runs_status_started")
+  @@map("pipeline_runs")
+}
+
+// ── Stage 5.1 M1-A: Embedding Coordination, Leases & Vector Storage ─────────
+
+model EmbeddingCoordination {
+  id                  Int       @id @default(1)
+  activeModelName     String    @map("active_model_name") @db.VarChar(100)
+  activeModelVersion  String    @map("active_model_version") @db.VarChar(100)
+  activeDimensions    Int       @map("active_dimensions")
+  pendingModelName    String?   @map("pending_model_name") @db.VarChar(100)
+  pendingModelVersion String?   @map("pending_model_version") @db.VarChar(100)
+  pendingDimensions   Int?      @map("pending_dimensions")
+  cutoverInProgress   Boolean   @default(false) @map("cutover_in_progress")
+  cutoverStartedAt    DateTime? @map("cutover_started_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("embedding_coordination")
+}
+
+model JobLease {
+  leaseName    String    @id @map("lease_name") @db.VarChar(50)
+  status       String    @default("AVAILABLE") @db.VarChar(20)
+  fencingToken BigInt    @default(0) @map("fencing_token")
+  ownerJobId   String?   @map("owner_job_id") @db.Uuid
+  heartbeatAt  DateTime? @map("heartbeat_at") @db.Timestamptz(6)
+  expiresAt    DateTime? @map("expires_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("job_leases")
+}
+
+model MediaEmbedding {
+  generationRunId  String?                     @map("generation_run_id") @db.Uuid
+  generationRun    PipelineRun?                @relation(fields: [generationRunId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "media_embeddings_generation_run_fkey")
+  id               String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  movieId          String?                     @map("movie_id") @db.Uuid
+  tvShowId         String?                     @map("tv_show_id") @db.Uuid
+  embedding        Unsupported("vector(768)")?
+  modelName        String                      @map("model_name") @db.VarChar(100)
+  modelVersion     String                      @map("model_version") @db.VarChar(100)
+  dimensions       Int
+  contentHash      String                      @map("content_hash") @db.Char(64)
+  metadataRevision Int                         @default(0) @map("metadata_revision")
+  lifecycleStage   String                      @default("STAGED") @map("lifecycle_stage") @db.VarChar(20)
+  embeddingStale   Boolean                     @default(false) @map("embedding_stale")
+  status           String                      @default("PENDING") @db.VarChar(20)
+  errorMessage     String?                     @map("error_message") @db.Text
+  generatedAt      DateTime?                   @map("generated_at") @db.Timestamptz(6)
+  promotedAt       DateTime?                   @map("promoted_at") @db.Timestamptz(6)
+  archivedAt       DateTime?                   @map("archived_at") @db.Timestamptz(6)
+  updatedAt        DateTime                    @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("media_embeddings")
+}

@@ -81,7 +81,11 @@ function fixture(roTtl = 15000, exTtl = 15000): policy.DevelopmentMigrationARequ
     ),
   ];
   for (const name of names) {
-    const bytes = fs.readFileSync(path.resolve(__dirname, '../../prisma', name));
+    const bytes = fs.readFileSync(
+      name === 'schema.prisma'
+        ? path.join(__dirname, 'fixtures/migration-a.prisma')
+        : path.resolve(__dirname, '../../prisma', name),
+    );
     write('bundle/' + name, bytes);
     files[name] = hash(bytes);
   }
