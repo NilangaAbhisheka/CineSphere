@@ -6,14 +6,14 @@
 
 ## Project Overview
 
-| Field             | Value                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Project           | CineSphere                                                                                                                        |
-| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                 |
-| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                            |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.7 verified)**                                                               |
-| Current Milestone | Stage 5.7 published and migrated on development. First personalized generation requires a positive profile and separate approval. |
-| Last Updated      | 2026-12-29                                                                                                                        |
+| Field             | Value                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| Project           | CineSphere                                                                         |
+| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform  |
+| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package             |
+| Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                            |
+| Current Milestone | Phase 5 accepted with limitations. Stage 6.1 recommendation diversity in progress. |
+| Last Updated      | 2026-12-29                                                                         |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -60,8 +60,8 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    ████████████████  Stages 5.1–5.7 implemented, first personalized run pending
-Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
+Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
+Phase 6  — Recommendation Intelligence         In progress (6.1 diversity)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -850,7 +850,11 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 - [x] Record actual displays via `POST /api/recommendations/:id/impressions`
 - [x] Preserve historical recommendation records even when algorithm changes
 
-Verified on disposable PostgreSQL with synthetic titles. The private API requires migration `20261229000000_recommendation_history`. Applied once on development on 2026-12-29 after a verified full restore. All 16 migration checksums matched, all 24 existing application table fingerprints were preserved and the three history tables were empty. First personalized generation remains pending.
+Verified on disposable PostgreSQL with synthetic titles. The private API requires migration `20261229000000_recommendation_history`. Applied once on development on 2026-12-29 after a verified full restore. All 16 migration checksums matched, all 24 existing application table fingerprints were preserved and the three history tables were empty. The owner accepted Phase 5 with limitations on 2026-12-29.
+
+After the first attempt failed, `1839462` moved metadata validation to ranked batches. The successful `baseline-v1` run took 2.533 seconds. All 100 candidates matched an exhaustive ranking over 1,988 eligible titles outside the library. All ten stored ranks and component scores reconciled within 0.000001. The 1,999 embeddings and 39,980 similarity rows were unchanged.
+
+Limitations include partial library coverage, positive-only signals, neutral mood and novelty, and repetitive reasons. Despite 29 movies in the pool, all ten results were TV shows. The best movie ranked 42nd after scoring. This validates the baseline pipeline. Personal satisfaction and diversity still need evaluation.
 
 ---
 
@@ -872,12 +876,14 @@ Verified on disposable PostgreSQL with synthetic titles. The private API require
 
 ### 6.1 Recommendation Diversity
 
-- [ ] Implement Safe (Familiar) diversity mode
-- [ ] Implement Balanced diversity mode
-- [ ] Implement Experimental diversity mode
-- [ ] Apply intra-list diversity within a recommendation batch
+- [x] Implement Safe (Familiar) diversity mode
+- [x] Implement Balanced diversity mode
+- [x] Implement Experimental diversity mode
+- [x] Apply intra-list diversity within a recommendation batch
 - [ ] Support "Similar to Favourites", "Hidden Gems", "Unexpected Discoveries" categories
 - [ ] Expose diversity mode as a user setting
+
+The API accepts a per-request `diversityMode` and defaults to `balanced`. Unit tests verify distinct selections for all three modes. Isolated pgvector fixtures verify cross-media reranking and preservation of weighted scores. No Phase 6 development batch has been generated. Saved settings and discovery categories remain open.
 
 ### 6.2 Recommendation Feedback
 

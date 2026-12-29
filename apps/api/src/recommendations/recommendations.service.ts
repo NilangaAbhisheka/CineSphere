@@ -15,7 +15,7 @@ import type { Prisma, RecommendationBatch, RecommendationRecord } from '@prisma/
 import { PrismaService } from '../database/prisma.service.js';
 import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
 import { VectorRepository } from '../database/vector.repository.js';
-import { scoringWeights } from '../library/baseline-scoring.js';
+import { modeWeights } from '../library/diversity.js';
 import { ScoredPool, ScoringService } from '../library/scoring.service.js';
 import { PIPELINE_NAMES, PIPELINE_ERROR_CODES } from '../observability/observability.constants.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
@@ -59,7 +59,7 @@ function present(
 
 function reason(
   score: RecommendationScoreBreakdown,
-  weights: ReturnType<typeof scoringWeights>,
+  weights: ReturnType<typeof modeWeights>,
 ): string {
   const signals: [number, string][] = [
     [weights.S * score.semanticSimilarity, 'Similarity to your positively rated titles'],
@@ -116,6 +116,7 @@ export class RecommendationsService {
   public async generate({
     limit = 10,
     mood,
+    diversityMode = 'balanced',
   }: GenerateRecommendationsDto): Promise<RecommendationBatchDTO> {
     const userId = this.localUser();
     if (this.generating) throw new ConflictException('Generation in progress');
@@ -133,9 +134,10 @@ export class RecommendationsService {
         select: { movieId: true, tvShowId: true },
         distinct: ['movieId', 'tvShowId'],
       });
-      const weights = scoringWeights(this.config.get<string>('RECOMMENDATION_WEIGHTS'));
+      const weights = modeWeights(this.config.get<string>('RECOMMENDATION_WEIGHTS'), diversityMode);
       failurePhase = 'ranking';
       const ranked = await this.scoring.rank({
+        diversity: { mode: diversityMode, limit },
         mood,
         recentRecommendations: recent.map((r) => ({
           mediaType: r.movieId ? 'MOVIE' : 'TV',
@@ -150,7 +152,8 @@ export class RecommendationsService {
           const batch = await tx.recommendationBatch.create({
             data: {
               userId,
-              algorithmVersion: 'baseline-v1',
+              algorithmVersion: 'diversity-v1',
+              diversityMode,
               weights,
               mood,
               status: ranked.status,
@@ -195,7 +198,7 @@ export class RecommendationsService {
     tx: Prisma.TransactionClient,
     userId: string,
     selected: ScoredPool['candidates'],
-    weights: ReturnType<typeof scoringWeights>,
+    weights: ReturnType<typeof modeWeights>,
   ): Promise<Prisma.RecommendationRecordCreateManyBatchInput[]> {
     if (!selected.length) return [];
     const movies = selected

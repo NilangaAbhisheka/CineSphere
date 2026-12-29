@@ -46,7 +46,7 @@ CineSphere addresses these problems for a single user who wants to own their ent
 | **Dashboard**          | Activity overview, continue watching, recent activity, and quick picks | Implemented (Phase 3.6)     |
 | **My Library**         | Track movies and TV shows with status, ratings, progress, and notes    | Implemented (Phase 3.5)     |
 | **Discover**           | Search, browse trending content, apply mood and genre filters          | Implemented (Phase 2)       |
-| **For You**            | Hybrid recommendation engine with diversity controls and explanations  | Planned (Phase 5–6)         |
+| **For You**            | Hybrid recommendation engine with diversity controls and explanations  | API available, UI planned   |
 | **AI Taste Profile**   | Structured model of personal viewing preferences                       | Planned (Phase 6)           |
 | **Taste Evolution**    | Snapshots of preference changes over time                              | Planned (Phase 6)           |
 | **Movie Universe**     | Interactive 2D semantic map of movies powered by embeddings and PixiJS | Planned (Phase 8)           |
@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Preference signals, candidate retrieval and baseline scoring are verified on isolated PostgreSQL. Stage 5.7 storage and API passed isolated testing. The Stage 5.7 migration is deployed on development. The first personalized run is pending.
+**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 starts with recommendation diversity.
 
 **What exists & is verified:**
 
@@ -399,12 +399,14 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 - **Continuous Integration (`.github/workflows/ci.yml`):**
   - Three distinct, reliable jobs: TypeScript Monorepo, Python ML Package (with minimal `ci` dependency group), and Playwright E2E (with fail-closed service readiness loops)
 
-**What is completed in Phase 5 so far:**
+**Phase 5 implementation:**
 
 - **Stage 5.0.3 & 5.0.4 Complete:** Controlled live catalogue seeding (`50/50` probes, `1,408` candidate movies, `545/555` candidate TV shows), 2,000-record `catalogue_snapshot_v1.jsonl` fixture, two-model evaluation (`all-MiniLM-L6-v2` vs `all-mpnet-base-v2`), GPU profiling, and **TD-08 Accepted** (`sentence-transformers/all-mpnet-base-v2`, 768d).
 - **Pre-Stage 5.1 Observability Foundation (`OBS-1`–`OBS-4`):** Persistent `pipeline_runs` operational table (`public` schema with non-negative, temporal, and lifecycle CHECK constraints + partial active heartbeat index), `ObservabilityModule` / `PipelineTrackingService` (`clock_timestamp()`, sanitization, stale-run reconciliation), and `ImportService` (`import_json`, `import_csv`) instrumentation.
 - **Stage 5.1 M1-A/M1-B:** Catalogue provenance and metadata-revision schema, 768-dimensional embedding coordination/storage and lease foundations, cutover integrity triggers, provenance-safe catalogue ingestion, and a strictly read-only evidence-validated provenance audit CLI. The owner-supplied audit execution reported 1,999 verified TMDB rows, 1 verified synthetic row, and 3,635 unresolved `UNKNOWN` rows with no database modification.
 - **Stage 5.1 embedding generation:** NestJS runs the pinned offline MPNet CLI, validates 768-dimensional vectors and persists them with lease fencing and pipeline attribution. The development catalogue reached 1,999 active embeddings across 63 runs. Synthetic provenance remains deferred. See [verification and limits](docs/PROJECT_PLAN.md#stage-51-completion).
+
+- **Stages 5.2–5.7:** Daily TMDB synchronization, 39,980 cached similarity relationships, preference signals, exact candidate retrieval, configurable scoring and immutable recommendation history. The accepted baseline reconciled all 100 candidates and ten saved results.
 
 ### Daily catalogue synchronization
 
@@ -428,16 +430,16 @@ Run counters count eligible sources read, lists replaced and lists left unchange
 
 ### Personal recommendations
 
-Local mode requires the Stage 5.7 migration. These routes have been tested on an isolated database only. Hosted mode refuses all three.
+Local mode requires the Stage 5.7 migration. The first baseline batch was generated and verified on development. Hosted mode refuses all three.
 
-- `POST /api/recommendations/generate` accepts `{}` or, for example, `{"limit":10,"mood":"light"}`. The limit defaults to 10 and ranges from 1 to 50. Optional moods are `light`, `tense`, `adventurous`, `romantic` and `reflective`. Each successful request saves a new balanced list with ranks, scores and reasons.
+- `POST /api/recommendations/generate` accepts `{}` or, for example, `{"limit":10,"mood":"light","diversityMode":"experimental"}`. The limit defaults to 10 and ranges from 1 to 50. Optional moods are `light`, `tense`, `adventurous`, `romantic` and `reflective`. Choose `safe` (Familiar), `balanced` (default) or `experimental` for this request. Each successful request saves ranks, scores and reasons. A less repetitive title can outrank a higher-scoring title.
 - `GET /api/recommendations` reads the most recent saved list without writing anything. Before generation the status is `NOT_GENERATED`. A missing positive profile returns `NO_POSITIVE_PROFILE`. A `READY` list can be empty when no eligible candidates remain.
 - `POST /api/recommendations/:id/impressions` records a displayed item using its recommendation ID. Send an `eventId` (fresh UUID v4 per display) and one-based `position`. Retry the same display with the same payload. Successful acknowledgments return 204.
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Development rollout of recommendations, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
-- Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile
+- Recommendation UI, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
+- Phase 6 discovery categories, saved diversity preference, feedback collection and Taste Profile
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening

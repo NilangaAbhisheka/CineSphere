@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–4 and Stages 5.0–5.6 complete for the approved scope. Stage 5.7 verified locally.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 in progress.<br>
 **Last Updated:** 2026-12-29<br>
 **Version:** 2.3
 
@@ -404,7 +404,17 @@ The profile is a weighted mean, so the query ranks the full eligible set with pg
 | Balanced        | Default weights as above.                                                       |
 | Experimental    | Increased novelty weight. Broader candidate pool. Wider diversity within batch. |
 
-Diversity within a recommendation batch (intra-list diversity) is applied after initial ranking to avoid showing ten variations of the same thing.
+New `diversity-v1` batches use these experimental settings. The request field `diversityMode` defaults to `balanced`. Multiply the configured semantic and novelty weights by the factors below and normalize all five weights to sum to one. Balanced uses the original weights unchanged.
+
+| Mode         | Pool limit | S factor | N factor | Relevance λ |
+| ------------ | ---------: | -------: | -------: | ----------: |
+| safe         |         50 |      1.5 |      0.5 |        0.95 |
+| balanced     |        100 |        1 |        1 |        0.80 |
+| experimental |        200 |     0.75 |        2 |        0.65 |
+
+After scoring, greedy maximal marginal relevance keeps the highest-scoring title first. Each subsequent selection maximizes `λ × totalScore − (1 − λ) × redundancy`. Redundancy is the maximum cosine similarity to any selected title, clamped to [0, 1]. Vectors come from the same read-only scoring snapshot. Ties preserve the original scoring order. Selection ends at the requested limit or pool exhaustion. Stored ranks reflect selection order and stored scores remain the weighted totals.
+
+The Phase 5 baseline produced an all-TV list. Semantic diversification can reduce repeated themes but imposes no movie or TV quotas. Existing `baseline-v1` batches keep their original ranks and scores.
 
 ---
 

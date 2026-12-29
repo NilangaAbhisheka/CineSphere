@@ -398,6 +398,32 @@ describe('exact pgvector similarity', () => {
     }
   });
 
+  it('diversifies across media using current vectors without changing relevance scores', async () => {
+    const user = await db.user.create({ data: {} });
+    try {
+      const first = await fixture('MOVIE', 0.8, 0.6);
+      const copy = await fixture('TV', 0.79, Math.sqrt(1 - 0.79 ** 2));
+      const alternative = await fixture('MOVIE', 0.7, -Math.sqrt(0.51));
+      const owner = { getUserId: () => user.id } as SingleUserBootstrap;
+      const preferences = {
+        current: async () => ({ positive: [1, ...Array<number>(767).fill(0)] }),
+      } as unknown as PreferenceService;
+      const scoring = new ScoringService(
+        new CandidateService(preferences, repository, owner),
+        repository,
+        owner,
+        new ConfigService({ RECOMMENDATION_WEIGHTS: '{"S":1,"P":0,"M":0,"Q":0,"N":0}' }),
+      );
+      const safe = await scoring.rank({ diversity: { mode: 'safe', limit: 2 } });
+      const balanced = await scoring.rank({ diversity: { mode: 'balanced', limit: 2 } });
+      expect(safe.candidates.map((c) => c.title.mediaId)).toEqual([first, copy, alternative]);
+      expect(balanced.candidates.map((c) => c.title.mediaId)).toEqual([first, alternative, copy]);
+      expect(balanced.candidates[1].score.totalScore).toBeCloseTo(0.7);
+    } finally {
+      await db.user.delete({ where: { id: user.id } });
+    }
+  });
+
   it('filters both sides by current canonical input, provenance, revision, model and lifecycle', async () => {
     const movie = await fixture('MOVIE', 1, 0);
     const show = await fixture('TV', 0, 1);

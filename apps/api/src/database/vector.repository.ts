@@ -16,6 +16,7 @@ import {
 export type MediaRef = Pick<SimilarityTitle, 'mediaType' | 'mediaId'>;
 
 interface ScoringSnapshot {
+  vectors: Map<string, number[]>;
   rated: { item: CurrentMedia; rating: number }[];
   pool: { item: CurrentMedia; cosine: number; recentSimilarity: number | null }[];
 }
@@ -130,6 +131,7 @@ export class VectorRepository {
     since: Date,
     now: Date,
     recommended: readonly MediaRef[],
+    includeVectors = false,
   ): Promise<ScoringSnapshot> {
     return this.prisma.$transaction(
       async (tx) => {
@@ -204,7 +206,21 @@ export class VectorRepository {
               : (similarities.get(title.embeddingId) ?? null),
           };
         });
-        return { rated, pool };
+        const vectors = new Map<string, number[]>();
+        if (includeVectors) {
+          const ids = pool.map(({ item }) => item.title.embeddingId);
+          const rows = await tx.$queryRaw<{ id: string; value: string }[]>`
+            SELECT id, embedding::text AS value FROM media_embeddings
+            WHERE id = ANY(${ids}::uuid[])`;
+          for (const row of rows) {
+            const vector = this.deserializeVector(row.value);
+            if (vector?.length !== EMBEDDING_DIMENSIONS)
+              throw new Error('INVALID_CANDIDATE_VECTOR');
+            vectors.set(row.id, vector);
+          }
+          if (vectors.size !== ids.length) throw new Error('STALE_CANDIDATE_POOL');
+        }
+        return { rated, pool, vectors };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
     );

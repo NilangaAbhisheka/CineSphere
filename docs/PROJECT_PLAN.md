@@ -1,7 +1,7 @@
 # CineSphere — Project Plan
 
-**Status:** Stages 5.1–5.6 complete for the approved scope. The owner accepted the similarity assessment with limitations. Stage 5.7 storage and API verified in isolation. Development migration verified. First personalized run pending.<br>
-**Last Updated:** 2026-12-28<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 starts with recommendation diversity.<br>
+**Last Updated:** 2026-12-29<br>
 **Version:** 2.3
 
 ---
@@ -277,8 +277,8 @@ The following are explicitly outside the scope of this project and should not be
 | 4     | Statistics and Import/Export     | Statistics API and live UI (4.1–4.3 ✓), JSON/CSV data import (4.4 ✓), JSON/CSV data export (4.5 ✓)       | **Complete** |
 | 5.0   | Stage 5.0 Benchmark & TD-08      | Live seeding (5.0.3), two-model benchmark (5.0.4), TD-08 accepted (`all-mpnet-base-v2`, 768d)            | **Complete** |
 | 5.0.5 | Observability Foundation (Opt C) | `pipeline_runs` schema/migration, `ObservabilityModule`, `ImportService` tracking, V0.7.9 amendment      | **Complete** |
-| 5     | Recommendation Engine Foundation | Stages 5.1–5.6 complete. Stage 5.7 storage and API verified locally.                                     | In Progress  |
-| 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Planned      |
+| 5     | Recommendation Engine Foundation | First personalized batch verified and accepted with limitations.                                         | Complete     |
+| 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | In Progress  |
 | 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Planned      |
 | 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Planned      |
 | 9     | Testing, Security and QA         | Full test coverage, security audit, performance validation                                               | Planned      |

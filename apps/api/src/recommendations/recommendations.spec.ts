@@ -17,6 +17,8 @@ describe('recommendation request validation', () => {
     { limit: 2.5 },
     { limit: null },
     { mood: 'other' },
+    { diversityMode: 'other' },
+    { diversityMode: null },
     { userId: 'other' },
     { score: 1 },
   ])('rejects invalid generation input %#', async (body) => {
@@ -79,6 +81,29 @@ describe('personal recommendation publication', () => {
     expect(db.recommendationRecord.findFirst).not.toHaveBeenCalled();
     expect(tracker.startRun).not.toHaveBeenCalled();
   });
+  it.each(['safe', 'balanced', 'experimental'] as const)(
+    'saves the requested %s policy even for a cold start',
+    async (diversityMode) => {
+      const { service, rank, batch } = setup();
+      rank.mockResolvedValue({ status: 'NO_POSITIVE_PROFILE', candidates: [] });
+      batch.create.mockImplementation(({ data }) => ({
+        ...data,
+        id: randomUUID(),
+        generatedAt: new Date(),
+        records: [],
+      }));
+      const result = await service.generate({ diversityMode });
+      expect(rank).toHaveBeenCalledWith(
+        expect.objectContaining({ diversity: { mode: diversityMode, limit: 10 } }),
+      );
+      expect(batch.create.mock.calls[0][0].data).toMatchObject({
+        algorithmVersion: 'diversity-v1',
+        diversityMode,
+        weights: { S: 1, P: 0, M: 0, Q: 0, N: 0 },
+      });
+      expect(result.algorithmVersion).toBe('diversity-v1');
+    },
+  );
   it('reads only the latest owner snapshot, without generating or logging impressions', async () => {
     const { service, db, rank, userId } = setup();
     expect(await service.current()).toEqual({ status: 'NOT_GENERATED', items: [] });
@@ -147,6 +172,7 @@ describe('personal recommendation publication', () => {
     }));
     const result = await service.generate({ limit: 1, mood: 'light' });
     expect(rank).toHaveBeenCalledWith({
+      diversity: { mode: 'balanced', limit: 1 },
       mood: 'light',
       recentRecommendations: [{ mediaType: 'TV', mediaId: title.mediaId }],
     });
