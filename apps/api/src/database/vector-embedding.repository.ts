@@ -36,6 +36,12 @@ export interface EmbeddingCandidate {
   category: EligibilityCategory;
 }
 type Tx = Prisma.TransactionClient;
+export interface PreferenceRecord {
+  mediaType: SimilarityTitle['mediaType'];
+  mediaId: string;
+  rating: number | null;
+  embedding: number[];
+}
 export interface SimilarityTitle {
   mediaType: EmbeddingInput['mediaType'];
   mediaId: string;
@@ -350,8 +356,47 @@ export class VectorEmbeddingRepository {
     );
   }
 
+  /** Read only the single user's library. Release the snapshot before invoking Python. */
+  public async preferenceSnapshot(userId: string): Promise<PreferenceRecord[]> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const entries = await tx.userLibraryEntry.findMany({
+          where: { userId },
+          select: { movieId: true, tvShowId: true, personalRating: true },
+        });
+        if (!entries.length) return [];
+        const ratings = new Map(
+          entries.map((e) => [
+            e.movieId ? 'MOVIE:' + e.movieId : 'TV:' + e.tvShowId,
+            e.personalRating?.toNumber() ?? null,
+          ]),
+        );
+        const titles = await this.similarityTitles(tx, {
+          movies: entries.flatMap((e) => (e.movieId ? [e.movieId] : [])),
+          shows: entries.flatMap((e) => (e.tvShowId ? [e.tvShowId] : [])),
+        });
+        if (!titles.length) return [];
+        const vectors = await tx.$queryRaw<{ id: string; value: string | null }[]>`
+        SELECT id, embedding::text AS value FROM media_embeddings
+        WHERE id = ANY(${titles.map((t) => t.embeddingId)}::uuid[])`;
+        const byId = new Map(vectors.map((v) => [v.id, v.value]));
+        return titles.map(({ mediaType, mediaId, embeddingId }) => {
+          const value = byId.get(embeddingId);
+          const rating = ratings.get(mediaType + ':' + mediaId);
+          if (!value || rating === undefined) throw new Error('INVALID_PREFERENCE_SNAPSHOT');
+          return { mediaType, mediaId, rating, embedding: JSON.parse(value) as number[] };
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
+    );
+  }
+
   /** Recheck canonical inputs in the caller's snapshot without transferring vectors to Node. */
-  public async similarityTitles(tx: Tx): Promise<SimilarityTitle[]> {
+  public async similarityTitles(
+    tx: Tx,
+    library?: { movies: string[]; shows: string[] },
+  ): Promise<SimilarityTitle[]> {
     const model = await tx.embeddingCoordination.findUnique({ where: { id: 1 } });
     if (
       !model ||
@@ -364,6 +409,9 @@ export class VectorEmbeddingRepository {
     }
     const active = await tx.mediaEmbedding.findMany({
       where: {
+        ...(library && {
+          OR: [{ movieId: { in: library.movies } }, { tvShowId: { in: library.shows } }],
+        }),
         lifecycleStage: 'ACTIVE',
         status: 'COMPLETED',
         embeddingStale: false,

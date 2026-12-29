@@ -823,7 +823,7 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 - [x] Compute separate rating-weighted means from supplied current movie and TV embeddings in the stateless Python CLI.
 - [x] Derive negative preferences from low ratings or explicit dislikes. An unrated `DROPPED` entry alone remains neutral.
 - [x] Preserve polarity, handle missing evidence and reject duplicate titles. See [preference representation](docs/ARCHITECTURE.md#62-user-preference-representation).
-- [ ] Connect NestJS to the current library and eligible embeddings, and refresh preference signals when inputs change.
+- [x] Connect NestJS to the current library and eligible embeddings. Refresh on the next preference read when the committed inputs change, including after imports and removals.
 
 ### 5.5 Candidate Generation
 

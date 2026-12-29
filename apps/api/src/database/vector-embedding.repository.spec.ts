@@ -1,5 +1,7 @@
 import { contentHash } from '../embeddings/canonical-text.js';
+import { PrismaService } from './prisma.service.js';
 import {
+  VectorEmbeddingRepository,
   validateAttemptOutput,
   validateGeneratedEmbedding,
 } from './vector-embedding.repository.js';
@@ -34,6 +36,96 @@ function output(): EmbeddingOutput {
     error: null,
   };
 }
+describe('preference snapshot', () => {
+  it('binds current vectors by title and type, excluding mismatched canonical content', async () => {
+    const id = input.mediaId;
+    const row = {
+      id,
+      metadataRevision: 1,
+      provenance: 'TMDB',
+      genres: [],
+      keywords: [],
+      personCredits: [],
+      tagline: null,
+      overview: 'Plot',
+    };
+    const active = {
+      metadataRevision: 1,
+      contentHash: contentHash(input),
+      id: 'movie',
+      movieId: id,
+      tvShowId: null,
+    };
+    const tx = {
+      $executeRaw: jest.fn(),
+      userLibraryEntry: {
+        findMany: jest.fn().mockResolvedValue([
+          { movieId: id, tvShowId: null, personalRating: { toNumber: () => 8.5 } },
+          { movieId: null, tvShowId: id, personalRating: null },
+        ]),
+      },
+      embeddingCoordination: {
+        findUnique: async () => ({
+          activeModelName: output().modelName,
+          activeModelVersion: output().modelVersion,
+          activeDimensions: 768,
+          cutoverInProgress: false,
+        }),
+      },
+      mediaEmbedding: {
+        findMany: jest.fn().mockResolvedValue([
+          active,
+          {
+            ...active,
+            id: 'show',
+            movieId: null,
+            tvShowId: id,
+            contentHash: contentHash({ ...input, mediaType: 'TV' }),
+          },
+        ]),
+      },
+      movie: {
+        findMany: async () => [
+          { ...row, title: 'Title', originalTitle: null, releaseDate: new Date('2020-01-01') },
+        ],
+      },
+      tvShow: {
+        findMany: async () => [
+          { ...row, name: 'Title', originalName: null, firstAirDate: new Date('2020-01-01') },
+        ],
+      },
+      $queryRaw: jest.fn().mockResolvedValue([
+        { id: 'show', value: '[0,1]' },
+        { id: 'movie', value: '[1,0]' },
+      ]),
+    };
+    const $transaction = jest.fn(async (read: (client: typeof tx) => Promise<unknown>) => read(tx));
+    const repo = new VectorEmbeddingRepository({ $transaction } as unknown as PrismaService);
+    const movie = { mediaType: 'MOVIE', mediaId: id, rating: 8.5, embedding: [1, 0] };
+    const show = { mediaType: 'TV', mediaId: id, rating: null, embedding: [0, 1] };
+    expect(await repo.preferenceSnapshot('owner')).toEqual([movie, show]);
+    expect($transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ isolationLevel: 'RepeatableRead' }),
+    );
+    expect(tx.$executeRaw.mock.calls[0][0][0]).toBe('SET TRANSACTION READ ONLY');
+    expect(tx.userLibraryEntry.findMany).toHaveBeenCalledWith({
+      where: { userId: 'owner' },
+      select: { movieId: true, tvShowId: true, personalRating: true },
+    });
+    expect(tx.mediaEmbedding.findMany.mock.calls[0][0].where).toMatchObject({
+      lifecycleStage: 'ACTIVE',
+      status: 'COMPLETED',
+      embeddingStale: false,
+      OR: [{ movieId: { in: [id] } }, { tvShowId: { in: [id] } }],
+    });
+    active.contentHash = 'outdated';
+    expect(await repo.preferenceSnapshot('owner')).toEqual([show]);
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    await expect(repo.preferenceSnapshot('owner')).rejects.toThrow('INVALID_PREFERENCE_SNAPSHOT');
+  });
+});
+
 describe('embedding promotion output boundary', () => {
   it('rejects a hash unrelated to the captured text', () =>
     expect(() =>
