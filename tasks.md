@@ -11,8 +11,8 @@
 | Project           | CineSphere                                                                                                                                                                            |
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.5 complete)**                                                                                                                   |
-| Current Milestone | Stage 5.4 preference signals checked with isolated pgvector. Stage 5.5 candidate generation implemented locally. Stage 5.6 scoring is pending. Ratings take precedence over feedback. |
+| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.6 complete)**                                                                                                                   |
+| Current Milestone | Stage 5.5 candidate generation published. Stage 5.6 baseline scoring verified on isolated PostgreSQL. Stage 5.7 recommendation storage and API are next. No live recommendations yet. |
 | Last Updated      | 2026-12-29                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    ████████░░░░░░░░  Stages 5.1–5.5 implemented locally, Stage 5.6 pending
+Phase 5  — Recommendation Engine Foundation    █████████░░░░░░░  Stages 5.1–5.6 implemented locally, Stage 5.7 pending
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -833,14 +833,14 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 
 ### 5.6 Baseline Scoring Model
 
-- [ ] Implement scoring: `Score = 0.35·S + 0.25·P + 0.20·M + 0.10·Q + 0.10·N`
-- [ ] Make weights configurable (not hardcoded constants)
-- [ ] Implement semantic similarity component (S)
-- [ ] Implement preference match component (P)
-- [ ] Implement mood match component (M) — baseline implementation
-- [ ] Implement quality/popularity signal component (Q)
-- [ ] Implement novelty component (N)
-- [ ] Document each component's calculation clearly
+- [x] Implement scoring: `Score = 0.35·S + 0.25·P + 0.20·M + 0.10·Q + 0.10·N`
+- [x] Make weights configurable (not hardcoded constants)
+- [x] Implement semantic similarity component (S)
+- [x] Implement preference match component (P)
+- [x] Implement mood match component (M) — baseline implementation
+- [x] Implement quality/popularity signal component (Q)
+- [x] Implement novelty component (N)
+- [x] Document [the five component calculations](docs/ARCHITECTURE.md#stage-56-baseline-calculations).
 
 ### 5.7 Recommendation Storage and API
 

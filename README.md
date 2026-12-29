@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Preference signals and candidate retrieval are verified on isolated PostgreSQL. Baseline scoring is pending.
+**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Preference signals, candidate retrieval and baseline scoring are verified on isolated PostgreSQL. Recommendation storage and API are pending.
 
 **What exists & is verified:**
 
@@ -428,7 +428,7 @@ Run counters count eligible sources read, lists replaced and lists left unchange
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Baseline scoring, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
+- Recommendation storage and API, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization

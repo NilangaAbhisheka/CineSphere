@@ -7,7 +7,18 @@ import {
 } from '@cinesphere/shared';
 import { Prisma } from '@prisma/client';
 import { isUUID } from 'class-validator';
-import { SimilarityTitle, VectorEmbeddingRepository } from './vector-embedding.repository.js';
+import {
+  CurrentMedia,
+  SimilarityTitle,
+  VectorEmbeddingRepository,
+} from './vector-embedding.repository.js';
+
+export type MediaRef = Pick<SimilarityTitle, 'mediaType' | 'mediaId'>;
+
+interface ScoringSnapshot {
+  rated: { item: CurrentMedia; rating: number }[];
+  pool: { item: CurrentMedia; cosine: number; recentSimilarity: number | null }[];
+}
 
 export interface PreferenceCandidate {
   title: SimilarityTitle;
@@ -90,6 +101,93 @@ export class VectorRepository {
           if (!title || !Number.isFinite(distance)) throw new Error('INVALID_CANDIDATE_RESULT');
           return { title, cosineSimilarity: this.distanceToSimilarity(distance) };
         });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
+    );
+  }
+
+  /** Resolve scoring inputs together. Never score an old candidate against a replacement vector. */
+  public async scoringSnapshot(
+    userId: string,
+    candidates: PreferenceCandidate[],
+    since: Date,
+    now: Date,
+    recommended: readonly MediaRef[],
+  ): Promise<ScoringSnapshot> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const entries = await tx.userLibraryEntry.findMany({
+          where: { userId },
+          select: {
+            movieId: true,
+            tvShowId: true,
+            personalRating: true,
+            viewingEvents: {
+              where: { watchedAt: { gte: since, lte: now } },
+              take: 1,
+              select: { id: true },
+            },
+          },
+        });
+        const key = (r: MediaRef): string => r.mediaType + ':' + r.mediaId;
+        const library = new Map(
+          entries.map((e) => [e.movieId ? 'MOVIE:' + e.movieId : 'TV:' + e.tvShowId, e]),
+        );
+        const suggested = new Set(recommended.map(key));
+        const requested = [...candidates.map((c) => c.title), ...recommended];
+        const current = await this.embeddings.currentMedia(tx, {
+          movies: [
+            ...entries.flatMap((e) => (e.movieId ? [e.movieId] : [])),
+            ...requested.filter((t) => t.mediaType === 'MOVIE').map((t) => t.mediaId),
+          ],
+          shows: [
+            ...entries.flatMap((e) => (e.tvShowId ? [e.tvShowId] : [])),
+            ...requested.filter((t) => t.mediaType === 'TV').map((t) => t.mediaId),
+          ],
+        });
+        const byId = new Map(current.map((item) => [item.title.embeddingId, item]));
+        const rated: ScoringSnapshot['rated'] = [];
+        const recent: string[] = [];
+        for (const item of current) {
+          const ref = key(item.title);
+          const entry = library.get(ref);
+          if (entry?.personalRating) rated.push({ item, rating: entry.personalRating.toNumber() });
+          if (entry?.viewingEvents.length || suggested.has(ref))
+            recent.push(item.title.embeddingId);
+        }
+        const similarities = new Map<string, number>();
+        if (recent.length) {
+          const rows = await tx.$queryRaw<{ id: string; distance: number }[]>`
+          SELECT c.id, min(c.embedding <=> h.embedding) AS distance
+          FROM media_embeddings c CROSS JOIN media_embeddings h
+          WHERE c.id = ANY(${candidates.map((c) => c.title.embeddingId)}::uuid[])
+            AND h.id = ANY(${recent}::uuid[]) GROUP BY c.id`;
+          for (const row of rows) {
+            if (!Number.isFinite(row.distance)) throw new Error('INVALID_RECENT_DISTANCE');
+            similarities.set(row.id, this.distanceToSimilarity(row.distance));
+          }
+        }
+        const pool = candidates.map(({ title, cosineSimilarity }) => {
+          const item = byId.get(title.embeddingId);
+          if (
+            !item ||
+            key(item.title) !== key(title) ||
+            item.title.contentHash !== title.contentHash ||
+            item.title.metadataRevision !== title.metadataRevision ||
+            library.has(key(title)) ||
+            (recent.length && !similarities.has(title.embeddingId))
+          )
+            throw new Error('STALE_CANDIDATE_POOL');
+          return {
+            item,
+            cosine: cosineSimilarity,
+            recentSimilarity: suggested.has(key(title))
+              ? 1
+              : (similarities.get(title.embeddingId) ?? null),
+          };
+        });
+        return { rated, pool };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
     );

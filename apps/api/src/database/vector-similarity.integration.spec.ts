@@ -1,4 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
+import { CandidateService } from '../library/candidate.service.js';
+import { PreferenceService } from '../library/preference.service.js';
+import { ScoringService } from '../library/scoring.service.js';
+import { SingleUserBootstrap } from './single-user-bootstrap.js';
 import {
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL_NAME,
@@ -333,6 +338,61 @@ describe('exact pgvector similarity', () => {
       });
       expect(await pool(2)).toEqual(all.slice(1));
       expect(await stored()).toEqual([]);
+    } finally {
+      await db.user.delete({ where: { id: user.id } });
+    }
+  });
+
+  it('scores current candidates against recent viewing and recommendation history without writes', async () => {
+    const user = await db.user.create({ data: {} });
+    try {
+      const source = await fixture('MOVIE', 1, 0);
+      const close = await fixture('TV', 0.8, 0.6);
+      const different = await fixture('MOVIE', 0, 1);
+      const entry = await db.userLibraryEntry.create({
+        data: {
+          userId: user.id,
+          mediaType: 'MOVIE',
+          movieId: source,
+          status: 'COMPLETED',
+          personalRating: 9,
+        },
+      });
+      const owner = { getUserId: () => user.id } as SingleUserBootstrap;
+      const [record] = await repository.embeddings.preferenceSnapshot(user.id);
+      const candidates = new CandidateService(
+        { current: async () => ({ positive: record.embedding }) } as unknown as PreferenceService,
+        repository,
+        owner,
+      );
+      const config = new ConfigService({
+        RECOMMENDATION_WEIGHTS: '{"S":0,"P":0,"M":0,"Q":0,"N":1}',
+      });
+      const scoring = new ScoringService(candidates, repository, owner, config);
+      const old = new Date(Date.now() - 31 * 86400000);
+      await db.viewingEvent.create({ data: { libraryEntryId: entry.id, watchedAt: old } });
+      const initial = await scoring.rank();
+      expect(initial.candidates.map((c) => c.title.mediaId)).toEqual([close, different]);
+      expect(initial.candidates.map((c) => c.score.noveltyScore)).toEqual([0.5, 0.5]);
+      await db.viewingEvent.create({ data: { libraryEntryId: entry.id, watchedAt: new Date() } });
+      const ranked = await scoring.rank();
+      expect(ranked.candidates.map((c) => c.title.mediaId)).toEqual([different, close]);
+      expect(ranked.candidates.map((c) => c.score.totalScore)).toEqual([1, expect.closeTo(0.2)]);
+      const repeat = await scoring.rank({
+        recentRecommendations: [{ mediaType: 'MOVIE', mediaId: different }],
+      });
+      expect(repeat.candidates.find((c) => c.title.mediaId === different)?.score.noveltyScore).toBe(
+        0,
+      );
+      expect(await stored()).toEqual([]);
+      const previous = await candidates.generate();
+      await db.tvShow.update({
+        where: { id: close },
+        data: { overview: 'Changed after retrieval' },
+      });
+      await expect(
+        repository.scoringSnapshot(user.id, previous.candidates, old, new Date(), []),
+      ).rejects.toThrow('STALE_CANDIDATE_POOL');
     } finally {
       await db.user.delete({ where: { id: user.id } });
     }

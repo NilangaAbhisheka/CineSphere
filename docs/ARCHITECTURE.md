@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–4 and Stages 5.0–5.4 complete for the approved scope. Stage 5.5 verified locally.<br>
+**Status:** Phases 1–4 and Stages 5.0–5.5 complete for the approved scope. Stage 5.6 verified locally.<br>
 **Last Updated:** 2026-12-29<br>
 **Version:** 2.3
 
@@ -357,6 +357,20 @@ Score = 0.35·S + 0.25·P + 0.20·M + 0.10·Q + 0.10·N
 | N — Novelty             | Penalizes items too similar to recently recommended or recently watched         | Recommendation history     |
 
 **These weights are initial experimental values and must be configurable.** They are not proven optimal. Weights should be tunable via configuration and evaluated over time against stored recommendation outcome data.
+
+#### Stage 5.6 baseline calculations
+
+The internal NestJS `ScoringService.rank()` scores the Stage 5.5 pool without an LLM. It returns the five unweighted components and their weighted sum in `RecommendationScoreBreakdown`. Results sort by descending total, retaining candidate order on ties. A missing positive profile still returns `NO_POSITIVE_PROFILE`.
+
+To override the defaults, set `RECOMMENDATION_WEIGHTS` to a JSON object such as `{"S":0.35,"P":0.25,"M":0.20,"Q":0.10,"N":0.10}`. Supply exactly these five finite, nonnegative numbers with sum one. Invalid configuration stops scoring.
+
+- **S** clamps the positive-profile cosine to [0, 1].
+- **P** uses genres and TMDB keywords as proxies for themes and style. Each distinct tag on a current eligible library title receives positive support equal to its rating for 7–10 or opposition of `11 − rating` for 1–4. Unrated and neutral entries contribute neither. For each candidate tag use `(support + 5) / (support + opposition + 10)` to shrink sparse evidence toward 0.5. Average tags within each available group, then average the groups equally. No tags gives 0.5.
+- **M** matches a predefined mood (`light`, `tense`, `adventurous`, `romantic` or `reflective`) against trimmed, lowercased genre and keyword names. Any exact match scores 1, a miss scores 0 and absent mood or tags score 0.5.
+- **Q** multiplies the vote average divided by 10, popularity scaled as `p / (p + 50)` for nonnegative p, and a release factor of `0.9 + 0.1 × 2^(-ageDays / 365)`. Age starts at zero on release or first air. An unknown date gets no recency bonus. Missing rating or popularity gives 0.5.
+- **N** subtracts the highest cosine clamped to [0, 1] from 1 across current embeddings of titles viewed in the previous 30 days and any caller-supplied recent recommendations. An exact repeat scores 0. No usable history gives 0.5. Stage 5.7 will own impression storage.
+
+Scoring uses a separate read-only snapshot and rejects a candidate that changed embedding or revision, lost eligibility or entered the library after retrieval. These heuristics are experimental. Synthetic tests verify calculations and ordering, and do not measure personal satisfaction.
 
 ### 6.2 User Preference Representation
 

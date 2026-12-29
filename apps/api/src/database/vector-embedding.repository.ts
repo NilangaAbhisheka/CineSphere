@@ -49,6 +49,14 @@ export interface SimilarityTitle {
   metadataRevision: number;
   contentHash: string;
 }
+export interface CurrentMedia {
+  title: SimilarityTitle;
+  genres: string[];
+  keywords: string[];
+  voteAverage: number | null;
+  popularity: number | null;
+  released: Date | null;
+}
 const inputRelations = {
   genres: true,
   keywords: true,
@@ -397,6 +405,13 @@ export class VectorEmbeddingRepository {
     tx: Tx,
     library?: { movies: string[]; shows: string[] },
   ): Promise<SimilarityTitle[]> {
+    return (await this.currentMedia(tx, library)).map((row) => row.title);
+  }
+
+  public async currentMedia(
+    tx: Tx,
+    library?: { movies: string[]; shows: string[] },
+  ): Promise<CurrentMedia[]> {
     const model = await tx.embeddingCoordination.findUnique({ where: { id: 1 } });
     if (
       !model ||
@@ -428,7 +443,7 @@ export class VectorEmbeddingRepository {
       },
       orderBy: { id: 'asc' },
     });
-    const valid = new Map<string, SimilarityTitle>();
+    const valid = new Map<string, CurrentMedia>();
     for (const mediaType of ['MOVIE', 'TV'] as const) {
       const byParent = new Map<string, (typeof active)[number]>();
       for (const vector of active) {
@@ -453,11 +468,18 @@ export class VectorEmbeddingRepository {
           const input = this.toInput(row);
           if (!hasUsableMetadata(input) || contentHash(input) !== vector.contentHash) continue;
           valid.set(vector.id, {
-            mediaType,
-            mediaId: row.id,
-            embeddingId: vector.id,
-            metadataRevision: row.metadataRevision,
-            contentHash: vector.contentHash,
+            genres: input.genres,
+            keywords: input.keywords,
+            voteAverage: row.voteAverage,
+            popularity: row.popularity,
+            released: 'releaseDate' in row ? row.releaseDate : row.firstAirDate,
+            title: {
+              mediaType,
+              mediaId: row.id,
+              embeddingId: vector.id,
+              metadataRevision: row.metadataRevision,
+              contentHash: vector.contentHash,
+            },
           });
         }
       }
