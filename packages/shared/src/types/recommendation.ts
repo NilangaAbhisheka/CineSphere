@@ -11,13 +11,15 @@ export interface RecommendationPreference {
   diversityMode: DiversityMode;
 }
 
-export type RecommendationFeedbackType =
-  | 'interested'
-  | 'not_interested'
-  | 'already_watched'
-  | 'not_my_type'
-  | 'watched_and_loved'
-  | 'watched_and_disappointed';
+export const recommendationFeedbackTypes = [
+  'interested',
+  'not_interested',
+  'already_watched',
+  'not_my_type',
+  'watched_and_loved',
+  'watched_and_disappointed',
+] as const;
+export type RecommendationFeedbackType = (typeof recommendationFeedbackTypes)[number];
 
 export interface RecommendationScoreBreakdown {
   semanticSimilarity: number; // S (0.35)
@@ -39,6 +41,7 @@ export interface RecommendationItemDTO {
 }
 
 export interface StoredRecommendation extends RecommendationItemDTO {
+  feedbackType: RecommendationFeedbackType | null;
   id: string;
   rank: number;
 }

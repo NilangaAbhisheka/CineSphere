@@ -2,6 +2,7 @@ import { type MediaEmbedding, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import {
   EmbeddingInput,
+  RecommendationFeedbackType,
   EmbeddingOutput,
   EMBEDDING_MODEL_NAME,
   EMBEDDING_MODEL_VERSION,
@@ -9,6 +10,7 @@ import {
 } from '@cinesphere/shared';
 import { contentHash, hasUsableMetadata } from '../embeddings/canonical-text.js';
 import { PrismaService } from './prisma.service.js';
+import { latestFeedback, mediaKey } from './recommendation-feedback.js';
 import {
   consumeDevelopmentGenerationPermit,
   DevelopmentGenerationPermit,
@@ -37,6 +39,7 @@ export interface EmbeddingCandidate {
 }
 type Tx = Prisma.TransactionClient;
 export interface PreferenceRecord {
+  feedback?: RecommendationFeedbackType;
   mediaType: SimilarityTitle['mediaType'];
   mediaId: string;
   rating: number | null;
@@ -370,7 +373,7 @@ export class VectorEmbeddingRepository {
     );
   }
 
-  /** Read only the single user's library. Release the snapshot before invoking Python. */
+  /** Resolve ratings and feedback together. Release the snapshot before invoking Python. */
   public async preferenceSnapshot(userId: string): Promise<PreferenceRecord[]> {
     return this.prisma.$transaction(
       async (tx) => {
@@ -379,16 +382,21 @@ export class VectorEmbeddingRepository {
           where: { userId },
           select: { movieId: true, tvShowId: true, personalRating: true },
         });
-        if (!entries.length) return [];
-        const ratings = new Map(
-          entries.map((e) => [
-            e.movieId ? 'MOVIE:' + e.movieId : 'TV:' + e.tvShowId,
-            e.personalRating?.toNumber() ?? null,
-          ]),
-        );
+        const feedback = await latestFeedback(tx, userId);
+        const inputs = new Map(entries.map((e) => [mediaKey(e), e]));
+        for (const [key, item] of feedback) {
+          if (!inputs.has(key))
+            inputs.set(key, {
+              movieId: item.movieId,
+              tvShowId: item.tvShowId,
+              personalRating: null,
+            });
+        }
+        if (!inputs.size) return [];
+        const media = [...inputs.values()];
         const titles = await this.similarityTitles(tx, {
-          movies: entries.flatMap((e) => (e.movieId ? [e.movieId] : [])),
-          shows: entries.flatMap((e) => (e.tvShowId ? [e.tvShowId] : [])),
+          movies: media.flatMap((e) => (e.movieId ? [e.movieId] : [])),
+          shows: media.flatMap((e) => (e.tvShowId ? [e.tvShowId] : [])),
         });
         if (!titles.length) return [];
         const vectors = await tx.$queryRaw<{ id: string; value: string | null }[]>`
@@ -397,9 +405,16 @@ export class VectorEmbeddingRepository {
         const byId = new Map(vectors.map((v) => [v.id, v.value]));
         return titles.map(({ mediaType, mediaId, embeddingId }) => {
           const value = byId.get(embeddingId);
-          const rating = ratings.get(mediaType + ':' + mediaId);
-          if (!value || rating === undefined) throw new Error('INVALID_PREFERENCE_SNAPSHOT');
-          return { mediaType, mediaId, rating, embedding: JSON.parse(value) as number[] };
+          const key = mediaType + ':' + mediaId;
+          const entry = inputs.get(key);
+          if (!value || !entry) throw new Error('INVALID_PREFERENCE_SNAPSHOT');
+          return {
+            mediaType,
+            mediaId,
+            rating: entry.personalRating?.toNumber() ?? null,
+            feedback: feedback.get(key)?.feedbackType,
+            embedding: JSON.parse(value) as number[],
+          };
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },

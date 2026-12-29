@@ -17,6 +17,7 @@ import type {
 } from '@cinesphere/shared';
 import {
   GenerateRecommendationsDto,
+  FeedbackDto,
   ImpressionDto,
   RecommendationPreferenceDto,
 } from './recommendations.dto.js';
@@ -53,6 +54,16 @@ export class RecommendationsController {
   @ApiOperation({ summary: 'Read the latest saved list without generating or tracking views' })
   public current(): Promise<CurrentRecommendations> {
     return this.service.current();
+  }
+
+  @Post(':id/feedback')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Record feedback for a saved recommendation' })
+  public feedback(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() input: FeedbackDto,
+  ): Promise<void> {
+    return this.service.feedback(id.toLowerCase(), input);
   }
 
   @Post(':id/impressions')

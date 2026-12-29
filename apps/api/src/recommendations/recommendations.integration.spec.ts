@@ -7,6 +7,8 @@ import { VectorRepository } from '../database/vector.repository.js';
 import { ScoringService } from '../library/scoring.service.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
 import { RecommendationsService } from './recommendations.service.js';
+import { recommendationFeedbackTypes } from '@cinesphere/shared';
+import { latestFeedback, suppressed, feedbackRating } from '../database/recommendation-feedback.js';
 
 describe('recommendation history constraints', () => {
   const url = process.env.CINESPHERE_E2E_DATABASE_URL || process.env.DATABASE_URL;
@@ -42,52 +44,159 @@ describe('recommendation history constraints', () => {
     }
   });
 
+  it('resolves feedback once per owner and title across batches, preserving retries and scores', async () => {
+    const rollback = new Error('ROLLBACK_FIXTURE');
+    await expect(
+      db.$transaction(
+        async (tx) => {
+          const { id: userId } = await tx.user.create({ data: {} });
+          const { id: movieId } = await tx.movie.create({
+            data: { title: 'Synthetic', tmdbId: 860000000 + Math.floor(Math.random() * 1000000) },
+          });
+          const record = async (date: Date): Promise<string> => {
+            const batch = await tx.recommendationBatch.create({
+              data: {
+                userId,
+                generatedAt: date,
+                status: 'READY',
+                algorithmVersion: 'fixture',
+                weights: {},
+              },
+            });
+            return (
+              await tx.recommendationRecord.create({
+                data: {
+                  batchId: batch.id,
+                  movieId,
+                  rank: 1,
+                  title: 'Original',
+                  reason: 'Fixture',
+                  semanticSimilarity: 1,
+                  preferenceMatch: 1,
+                  moodMatch: 1,
+                  qualitySignal: 1,
+                  noveltyScore: 1,
+                  totalScore: 1,
+                },
+              })
+            ).id;
+          };
+          const first = await record(new Date(0)),
+            second = await record(new Date(1));
+          const client = tx as unknown as PrismaService;
+          const service = (id: string): RecommendationsService =>
+            new RecommendationsService(
+              client,
+              { getUserId: () => id } as SingleUserBootstrap,
+              {} as ScoringService,
+              new VectorRepository(client),
+              new PipelineTrackingService(client),
+              new ConfigService({ HOSTED_MODE: 'false' }),
+            );
+          const owner = service(userId);
+          const input = { eventId: randomUUID(), feedbackType: 'interested' as const };
+          await expect(service(randomUUID()).feedback(first, input)).rejects.toMatchObject({
+            status: 404,
+          });
+          await owner.feedback(first, input);
+          await expect(owner.feedback(second, input)).rejects.toMatchObject({ status: 409 });
+          await expect(
+            owner.feedback(first, { ...input, feedbackType: 'already_watched' }),
+          ).rejects.toMatchObject({ status: 409 });
+          for (const feedbackType of recommendationFeedbackTypes) {
+            const event = { eventId: randomUUID(), feedbackType };
+            await owner.feedback(second, event);
+            await owner.feedback(second, event);
+            const latest = await latestFeedback(tx, userId);
+            expect(latest.size).toBe(1);
+            const decision = latest.get('MOVIE:' + movieId)?.feedbackType;
+            expect(decision).toBe(feedbackType);
+            expect(suppressed(decision)).toBe(feedbackType !== 'interested');
+            expect(feedbackRating(decision)).toEqual(
+              (
+                { watched_and_loved: 10, watched_and_disappointed: 1, not_my_type: 4 } as Record<
+                  string,
+                  number
+                >
+              )[feedbackType] ?? null,
+            );
+          }
+          await owner.feedback(first, input);
+          expect(
+            await tx.recommendationFeedback.count({ where: { recommendationId: second } }),
+          ).toBe(6);
+          expect(await owner.current()).toMatchObject({
+            items: [
+              { id: second, feedbackType: 'watched_and_disappointed', score: { totalScore: 1 } },
+            ],
+          });
+          expect((await latestFeedback(tx, randomUUID())).size).toBe(0);
+          throw rollback;
+        },
+        { timeout: 20000 },
+      ),
+    ).rejects.toBe(rollback);
+  });
+
   // Each expected error rolls back its entire fixture, including immutable rows.
-  it.each(['update', 'delete', 'impression', 'batch', 'owner', 'score', 'position', 'rank'])(
-    'rejects invalid %s and rolls back',
-    async (operation) => {
-      const userId = randomUUID();
-      await expect(
-        db.$transaction(async (tx) => {
-          await tx.user.create({ data: { id: userId } });
-          const movie = await tx.movie.create({
-            data: { tmdbId: 850000000 + Math.floor(Math.random() * 1000000), title: 'Synthetic' },
-          });
-          const batch = await tx.recommendationBatch.create({
-            data: { userId, status: 'READY', algorithmVersion: 'fixture', weights: {} },
-          });
-          const data = {
-            batchId: batch.id,
-            movieId: movie.id,
-            rank: 1,
-            title: 'Original',
-            reason: 'Fixture',
-            semanticSimilarity: 1,
-            preferenceMatch: 1,
-            moodMatch: 1,
-            qualitySignal: 1,
-            noveltyScore: 1,
-            totalScore: 1,
-          };
-          const record = await tx.recommendationRecord.create({ data });
-          const event = await tx.recommendationImpression.create({
-            data: { id: randomUUID(), recommendationId: record.id, position: 1 },
-          });
-          const statements: Record<string, Prisma.Sql> = {
-            update: Prisma.sql`UPDATE recommendation_records SET reason='changed' WHERE id=${record.id}::uuid`,
-            delete: Prisma.sql`DELETE FROM recommendation_records WHERE id=${record.id}::uuid`,
-            impression: Prisma.sql`UPDATE recommendation_impressions SET position=2 WHERE id=${event.id}::uuid`,
-            batch: Prisma.sql`UPDATE recommendation_batches SET algorithm_version='changed' WHERE id=${batch.id}::uuid`,
-            owner: Prisma.sql`INSERT INTO recommendation_records(batch_id,rank,title,reason,score_s,score_p,score_m,score_q,score_n,total_score) VALUES (${batch.id}::uuid,2,'x','x',1,1,1,1,1,1)`,
-            score: Prisma.sql`INSERT INTO recommendation_records(batch_id,movie_id,rank,title,reason,score_s,score_p,score_m,score_q,score_n,total_score) VALUES (${batch.id}::uuid,${movie.id}::uuid,2,'x','x',1,1,1,1,1,2)`,
-            position: Prisma.sql`INSERT INTO recommendation_impressions(id,recommendation_id,position) VALUES (gen_random_uuid(),${record.id}::uuid,0)`,
-            rank: Prisma.sql`INSERT INTO recommendation_records(batch_id,movie_id,rank,title,reason,score_s,score_p,score_m,score_q,score_n,total_score) VALUES (${batch.id}::uuid,${movie.id}::uuid,0,'x','x',1,1,1,1,1,1)`,
-          };
-          await tx.$executeRaw(statements[operation]);
-          throw new Error('Constraint did not reject operation');
-        }),
-      ).rejects.toMatchObject({ code: 'P2010', meta: { code: '23514' } });
-      expect(await db.user.findUnique({ where: { id: userId } })).toBeNull();
-    },
-  );
+  it.each([
+    'update',
+    'delete',
+    'impression',
+    'batch',
+    'owner',
+    'score',
+    'position',
+    'rank',
+    'changeFeedback',
+    'deleteFeedback',
+  ])('rejects invalid %s and rolls back', async (operation) => {
+    const userId = randomUUID();
+    await expect(
+      db.$transaction(async (tx) => {
+        await tx.user.create({ data: { id: userId } });
+        const movie = await tx.movie.create({
+          data: { tmdbId: 850000000 + Math.floor(Math.random() * 1000000), title: 'Synthetic' },
+        });
+        const batch = await tx.recommendationBatch.create({
+          data: { userId, status: 'READY', algorithmVersion: 'fixture', weights: {} },
+        });
+        const data = {
+          batchId: batch.id,
+          movieId: movie.id,
+          rank: 1,
+          title: 'Original',
+          reason: 'Fixture',
+          semanticSimilarity: 1,
+          preferenceMatch: 1,
+          moodMatch: 1,
+          qualitySignal: 1,
+          noveltyScore: 1,
+          totalScore: 1,
+        };
+        const record = await tx.recommendationRecord.create({ data });
+        const event = await tx.recommendationImpression.create({
+          data: { id: randomUUID(), recommendationId: record.id, position: 1 },
+        });
+        const feedback = await tx.recommendationFeedback.create({
+          data: { id: randomUUID(), recommendationId: record.id, feedbackType: 'interested' },
+        });
+        const statements: Record<string, Prisma.Sql> = {
+          changeFeedback: Prisma.sql`UPDATE recommendation_feedback SET feedback_type='not_interested' WHERE id=${feedback.id}::uuid`,
+          deleteFeedback: Prisma.sql`DELETE FROM recommendation_feedback WHERE id=${feedback.id}::uuid`,
+          update: Prisma.sql`UPDATE recommendation_records SET reason='changed' WHERE id=${record.id}::uuid`,
+          delete: Prisma.sql`DELETE FROM recommendation_records WHERE id=${record.id}::uuid`,
+          impression: Prisma.sql`UPDATE recommendation_impressions SET position=2 WHERE id=${event.id}::uuid`,
+          batch: Prisma.sql`UPDATE recommendation_batches SET algorithm_version='changed' WHERE id=${batch.id}::uuid`,
+          owner: Prisma.sql`INSERT INTO recommendation_records(batch_id,rank,title,reason,score_s,score_p,score_m,score_q,score_n,total_score) VALUES (${batch.id}::uuid,2,'x','x',1,1,1,1,1,1)`,
+          score: Prisma.sql`INSERT INTO recommendation_records(batch_id,movie_id,rank,title,reason,score_s,score_p,score_m,score_q,score_n,total_score) VALUES (${batch.id}::uuid,${movie.id}::uuid,2,'x','x',1,1,1,1,1,2)`,
+          position: Prisma.sql`INSERT INTO recommendation_impressions(id,recommendation_id,position) VALUES (gen_random_uuid(),${record.id}::uuid,0)`,
+          rank: Prisma.sql`INSERT INTO recommendation_records(batch_id,movie_id,rank,title,reason,score_s,score_p,score_m,score_q,score_n,total_score) VALUES (${batch.id}::uuid,${movie.id}::uuid,0,'x','x',1,1,1,1,1,1)`,
+        };
+        await tx.$executeRaw(statements[operation]);
+        throw new Error('Constraint did not reject operation');
+      }),
+    ).rejects.toMatchObject({ code: 'P2010', meta: { code: '23514' } });
+    expect(await db.user.findUnique({ where: { id: userId } })).toBeNull();
+  });
 });

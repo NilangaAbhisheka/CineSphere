@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 adds diversity modes and discovery categories to the API.
+**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 adds diversity modes, discovery categories and structured feedback to the local API.
 
 **What exists & is verified:**
 
@@ -430,18 +430,19 @@ Run counters count eligible sources read, lists replaced and lists left unchange
 
 ### Personal recommendations
 
-Local mode requires the Stage 5.7 migration. The first baseline batch was generated and verified on development. Hosted mode refuses these personal endpoints.
+Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The first baseline batch was generated and verified on development. Hosted mode refuses these personal endpoints.
 
 - `POST /api/recommendations/generate` accepts `{}` or, for example, `{"limit":10,"mood":"light","diversityMode":"experimental"}`. The limit defaults to 10 and ranges from 1 to 50. Optional moods are `light`, `tense`, `adventurous`, `romantic` and `reflective`. Choose `safe` (Familiar), `balanced` (default) or `experimental` for this request. Each successful request saves ranks, scores and reasons. A less repetitive title can outrank a higher-scoring title.
 - Optionally pass `category` to generation. Choose `similar_to_favourites` for close matches, `hidden_gems` for highly rated lower-popularity picks or `unexpected_discoveries` for less similar titles with positive genre or keyword signals. Lists can be short or empty. Omit the category for the full eligible pool within the selected mode.
 - `GET /api/recommendations/preference` reads the saved mode. `PUT /api/recommendations/preference` with `{"diversityMode":"safe"}` saves it without generating a batch. Generation uses the request override first, then the saved mode, then Balanced. Overrides never change the saved preference.
 - `GET /api/recommendations` reads the most recent saved list without writing anything. Before generation the status is `NOT_GENERATED`. A missing positive profile returns `NO_POSITIVE_PROFILE`. A `READY` list can be empty when no eligible candidates remain.
+- `POST /api/recommendations/:id/feedback` accepts `eventId` (new UUID v4 per decision) and `feedbackType` (`interested`, `not_interested`, `already_watched`, `not_my_type`, `watched_and_loved` or `watched_and_disappointed`). Use the recommendation record ID. An identical retry returns 204, conflicting event reuse returns 409. The latest list shows each record's latest feedback or `null`. Feedback affects future requests without generating a list or changing library ratings.
 - `POST /api/recommendations/:id/impressions` records a displayed item using its recommendation ID. Send an `eventId` (fresh UUID v4 per display) and one-based `position`. Retry the same display with the same payload. Successful acknowledgments return 204.
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
 - Recommendation UI, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
-- Phase 6 feedback collection and Taste Profile
+- Phase 6 evaluation and Taste Profile
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening

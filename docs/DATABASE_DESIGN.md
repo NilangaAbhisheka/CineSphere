@@ -51,7 +51,7 @@
 | `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Development (5.7)       |
 | `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Development (5.7)       |
 | `RecommendationImpression` | One confirmed display event.                                                                          | Development (5.7)       |
-| `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Planned (Phase 6)       |
+| `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Stage 6.2 migration     |
 | `TasteProfile`             | Current structured taste profile.                                                                     | Planned (Phase 6)       |
 | `TasteProfileSnapshot`     | Historical snapshots of the taste profile.                                                            | Planned (Phase 6)       |
 | `UserPreference`           | Application and recommendation settings.                                                              | Planned (Phase 6)       |
@@ -671,27 +671,13 @@ Migration `20261229000000_recommendation_history` adds three append-only tables.
 
 `recommendation_impressions` stores a client-generated UUID per display, a restricted recommendation FK, server timestamp and positive position. Reusing an event ID with the same recommendation and position is idempotent. A different payload conflicts. The API scopes access through the batch owner.
 
-Update and delete triggers protect all three tables. Future feedback and outcomes belong outside the original score snapshot.
+Update and delete triggers protect all three tables. Feedback lives outside the original score snapshot.
 
 ---
 
 ### 3.22 RecommendationFeedback
 
-**Purpose:** User's structured feedback on a recommendation.
-
-| Field | Type | Notes |
-
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ----- |
-
-| `id` | `UUID` PK | |
-
-| `recommendationId` | `UUID` FK → `RecommendationRecord.id` | |
-
-| `userId` | `UUID` FK → `User.id` | |
-
-| `feedbackType` | `ENUM('interested', 'not_interested', 'already_watched', 'not_my_type', 'watched_and_loved', 'watched_and_disappointed')` | |
-
-| `submittedAt` | `TIMESTAMPTZ` | |
+Migration `20261230000000_recommendation_feedback` adds `recommendation_feedback`. Each decision has a client UUID primary key, a restricted recommendation FK, a six-value enum and a server timestamp. The immutable batch determines ownership. A trigger rejects updates and deletes. Descending submission time and then UUID determine the latest decision. Replaying the same event never advances that order.
 
 **Important:** `already_watched` is not a negative signal. The recommendation engine must handle this feedback type correctly — it means the item should be removed from future recommendation candidates, but no negative preference adjustment should occur.
 
@@ -1229,7 +1215,7 @@ erDiagram
 
     RecommendationRecord ||--o{ RecommendationImpression : "shown as"
 
-    RecommendationRecord ||--o| RecommendationFeedback : "receives"
+    RecommendationRecord ||--o{ RecommendationFeedback : "receives"
 
 
 

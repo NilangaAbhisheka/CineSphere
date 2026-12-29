@@ -3,6 +3,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Mood, moods } from '../library/baseline-scoring.js';
 import {
   discoveryCategories,
+  recommendationFeedbackTypes,
+  type RecommendationFeedbackType,
   type DiscoveryCategory,
   type DiversityMode,
   type RecommendationPreference,
@@ -40,6 +42,16 @@ export class GenerateRecommendationsDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsIn(Object.keys(moods))
   mood?: Mood;
+}
+
+export class FeedbackDto {
+  @ApiProperty({ description: 'Fresh UUID v4 per decision. Reuse only for identical retries.' })
+  @IsUUID('4')
+  eventId!: string;
+
+  @ApiProperty({ enum: [...recommendationFeedbackTypes] })
+  @IsIn(recommendationFeedbackTypes)
+  feedbackType!: RecommendationFeedbackType;
 }
 
 export class ImpressionDto {

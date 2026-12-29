@@ -8,6 +8,7 @@ import type { ScoringService } from '../library/scoring.service.js';
 import type { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
 import {
   GenerateRecommendationsDto,
+  FeedbackDto,
   ImpressionDto,
   RecommendationPreferenceDto,
 } from './recommendations.dto.js';
@@ -15,6 +16,15 @@ import { RecommendationsService } from './recommendations.service.js';
 
 const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
 describe('recommendation request validation', () => {
+  it.each([
+    { eventId: 'bad', feedbackType: 'interested' },
+    { eventId: randomUUID(), feedbackType: 'unknown' },
+    { eventId: randomUUID(), feedbackType: 'interested', userId: randomUUID() },
+  ])('rejects invalid feedback %#', async (body) => {
+    await expect(
+      pipe.transform(body, { type: 'body', metatype: FeedbackDto }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
   it.each([
     { limit: 0 },
     { limit: 51 },
@@ -65,12 +75,17 @@ function setup(hosted = false) {
     completeRun: jest.fn(),
   };
   const batch = { findFirst: jest.fn(), create: jest.fn() };
-  const tx = { recommendationBatch: batch, userLibraryEntry: { findFirst: jest.fn() } };
+  const tx = {
+    recommendationBatch: batch,
+    userLibraryEntry: { findFirst: jest.fn() },
+    recommendationFeedback: { findMany: jest.fn().mockResolvedValue([]) },
+  };
   const db = {
     systemConfig: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
     recommendationBatch: batch,
     recommendationRecord: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
     recommendationImpression: { createMany: jest.fn(), findFirst: jest.fn() },
+    recommendationFeedback: { createMany: jest.fn(), findFirst: jest.fn() },
     $transaction: jest.fn((run: (client: typeof tx) => Promise<unknown>) => run(tx)),
   };
   const rank = jest.fn();
@@ -90,6 +105,9 @@ describe('personal recommendation publication', () => {
   it('prevents hosted access before any personal query or run', async () => {
     const { service, db, tracker } = setup(true);
     await expect(service.current()).rejects.toMatchObject({ status: 403 });
+    await expect(
+      service.feedback(randomUUID(), { eventId: randomUUID(), feedbackType: 'interested' }),
+    ).rejects.toMatchObject({ status: 403 });
     await expect(service.preference()).rejects.toMatchObject({ status: 403 });
     await expect(service.savePreference({ diversityMode: 'safe' })).rejects.toMatchObject({
       status: 403,
@@ -247,7 +265,7 @@ describe('personal recommendation publication', () => {
       id: randomUUID(),
       diversityMode: 'balanced',
       generatedAt: new Date(),
-      records: data.records.createMany.data,
+      records: data.records.createMany.data.map((row: object) => ({ ...row, feedback: [] })),
     }));
     const result = await service.generate({ limit: 1, mood: 'light' });
     expect(rank).toHaveBeenCalledWith({
@@ -268,6 +286,13 @@ describe('personal recommendation publication', () => {
       { recordsRead: 2, recordsInserted: 1, recordsSkipped: 1 },
       tx,
     );
+    tx.recommendationFeedback.findMany.mockResolvedValueOnce([
+      {
+        recommendation: { movieId: null, tvShowId: title.mediaId },
+        feedbackType: 'not_interested',
+      },
+    ]);
+    await expect(service.generate({})).rejects.toMatchObject({ status: 409 });
     tx.userLibraryEntry.findFirst.mockResolvedValue({ id: 'added' });
     await expect(service.generate({})).rejects.toMatchObject({ status: 409 });
     expect(batch.create).toHaveBeenCalledTimes(1);
@@ -289,6 +314,18 @@ describe('personal recommendation publication', () => {
     await expect(service.generate({})).rejects.toMatchObject({ status: 503 });
     expect(tracker.failRun).toHaveBeenCalledTimes(2);
     expect(batch.create).not.toHaveBeenCalled();
+  });
+  it('refuses missing records and sanitizes feedback storage errors', async () => {
+    const { service, db } = setup();
+    const id = randomUUID(),
+      input = { eventId: randomUUID(), feedbackType: 'interested' as const };
+    await expect(service.feedback(id, input)).rejects.toMatchObject({ status: 404 });
+    expect(db.recommendationFeedback.createMany).not.toHaveBeenCalled();
+    db.recommendationRecord.findFirst.mockResolvedValue({ id });
+    db.recommendationFeedback.createMany.mockRejectedValue(new Error('private'));
+    await expect(service.feedback(id, input)).rejects.toThrow(
+      /^Recommendation feedback unavailable$/,
+    );
   });
   it('requires ownership and allows only identical impression retries', async () => {
     const { service, db, userId } = setup();

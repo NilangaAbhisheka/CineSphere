@@ -495,11 +495,32 @@ model RecommendationRecord {
   movie              Movie? @relation(fields: [movieId], references: [id], onDelete: Restrict)
   tvShow             TvShow? @relation(fields: [tvShowId], references: [id], onDelete: Restrict)
   impressions        RecommendationImpression[]
+  feedback           RecommendationFeedback[]
 
   @@unique([batchId, rank])
   @@unique([batchId, movieId])
   @@unique([batchId, tvShowId])
   @@map("recommendation_records")
+}
+
+enum FeedbackType {
+  interested
+  not_interested
+  already_watched
+  not_my_type
+  watched_and_loved
+  watched_and_disappointed
+}
+
+model RecommendationFeedback {
+  id               String       @id @db.Uuid
+  recommendationId String       @map("recommendation_id") @db.Uuid
+  feedbackType     FeedbackType @map("feedback_type")
+  submittedAt      DateTime     @default(dbgenerated("clock_timestamp()")) @map("submitted_at") @db.Timestamptz(6)
+  recommendation   RecommendationRecord @relation(fields: [recommendationId], references: [id], onDelete: Restrict)
+
+  @@index([recommendationId, submittedAt(sort: Desc), id(sort: Desc)], map: "feedback_record_time_idx")
+  @@map("recommendation_feedback")
 }
 
 model RecommendationImpression {

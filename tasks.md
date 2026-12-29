@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Stage 6.1 implemented locally. Stage 6.2 recommendation feedback is next.         |
+| Current Milestone | Stage 6.1 published. Stage 6.2 implemented locally, migration pending.            |
 | Last Updated      | 2026-12-29                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (6.2 feedback next)
+Phase 6  — Recommendation Intelligence         In progress (6.2 feedback implemented locally)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -887,10 +887,12 @@ The local API supports a saved diversity mode, a per-request override and option
 
 ### 6.2 Recommendation Feedback
 
-- [ ] Implement feedback options: Interested / Not Interested / Already Watched / Not My Type / Watched and Loved / Watched and Disappointed
-- [ ] Do not treat "Already Watched" as a negative signal
-- [ ] Store feedback against recommendation records
-- [ ] Apply feedback as signals in subsequent recommendation passes
+- [x] Implement feedback options: Interested / Not Interested / Already Watched / Not My Type / Watched and Loved / Watched and Disappointed
+- [x] Do not treat "Already Watched" as a negative signal
+- [x] Store feedback against recommendation records
+- [x] Apply feedback as signals in subsequent recommendation passes
+
+The API records append-only decisions and resolves one signal per title. Isolated PostgreSQL tests verified the feedback migration, ownership, retries and immutable history. Development deployment and UI controls remain pending.
 
 ### 6.3 Recommendation Evaluation
 

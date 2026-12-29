@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from './prisma.service.js';
+import { latestFeedback, mediaKey, feedbackRating, suppressed } from './recommendation-feedback.js';
 import {
   EMBEDDING_DIMENSIONS,
   VectorExtensionStatus,
@@ -81,7 +82,12 @@ export class VectorRepository {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         const active = await this.embeddings.activeVectors(tx);
         if (!active.length) return [];
-        const byId = new Map(active.map((vector) => [vector.id, vector]));
+        const feedback = await latestFeedback(tx, userId);
+        const byId = new Map(
+          active
+            .filter((v) => !suppressed(feedback.get(mediaKey(v))?.feedbackType))
+            .map((vector) => [vector.id, vector]),
+        );
         // Rank exactly before loading cast and taxonomy. Filtering this ordered
         // superset in the same snapshot preserves ties and fills eligibility gaps.
         const rows = await tx.$queryRaw<{ id: string; distance: number }[]>`
@@ -153,15 +159,19 @@ export class VectorRepository {
         const library = new Map(
           entries.map((e) => [e.movieId ? 'MOVIE:' + e.movieId : 'TV:' + e.tvShowId, e]),
         );
+        const feedback = await latestFeedback(tx, userId);
+        const signals = [...feedback.values()].filter(
+          (e) => feedbackRating(e.feedbackType) !== null,
+        );
         const suggested = new Set(recommended.map(key));
         const requested = [...candidates.map((c) => c.title), ...recommended];
         const current = await this.embeddings.currentMedia(tx, {
           movies: [
-            ...entries.flatMap((e) => (e.movieId ? [e.movieId] : [])),
+            ...[...entries, ...signals].flatMap((e) => (e.movieId ? [e.movieId] : [])),
             ...requested.filter((t) => t.mediaType === 'MOVIE').map((t) => t.mediaId),
           ],
           shows: [
-            ...entries.flatMap((e) => (e.tvShowId ? [e.tvShowId] : [])),
+            ...[...entries, ...signals].flatMap((e) => (e.tvShowId ? [e.tvShowId] : [])),
             ...requested.filter((t) => t.mediaType === 'TV').map((t) => t.mediaId),
           ],
         });
@@ -171,7 +181,9 @@ export class VectorRepository {
         for (const item of current) {
           const ref = key(item.title);
           const entry = library.get(ref);
-          if (entry?.personalRating) rated.push({ item, rating: entry.personalRating.toNumber() });
+          const rating =
+            entry?.personalRating?.toNumber() ?? feedbackRating(feedback.get(ref)?.feedbackType);
+          if (rating !== null) rated.push({ item, rating });
           if (entry?.viewingEvents.length || suggested.has(ref))
             recent.push(item.title.embeddingId);
         }
@@ -195,6 +207,7 @@ export class VectorRepository {
             item.title.contentHash !== title.contentHash ||
             item.title.metadataRevision !== title.metadataRevision ||
             library.has(key(title)) ||
+            suppressed(feedback.get(key(title))?.feedbackType) ||
             (recent.length && !similarities.has(title.embeddingId))
           )
             throw new Error('STALE_CANDIDATE_POOL');

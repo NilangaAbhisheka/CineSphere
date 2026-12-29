@@ -29,6 +29,7 @@ describe('VectorRepository', () => {
     }));
     const ranked = [...active].reverse().map(({ id }, i) => ({ id, distance: i / 10 }));
     const tx = {
+      recommendationFeedback: { findMany: jest.fn().mockResolvedValue([]) },
       $executeRaw: jest.fn(),
       $queryRaw: jest.fn().mockResolvedValue(ranked),
       embeddingCoordination: {
@@ -70,6 +71,53 @@ describe('VectorRepository', () => {
         .reverse()
         .map((r) => r.movieId),
     );
+    tx.recommendationFeedback.findMany.mockResolvedValue([
+      { feedbackType: 'already_watched', recommendation: active[4] },
+    ]);
+    tx.$queryRaw.mockImplementation(async (sql, ids: string[]) =>
+      ranked.filter((r) => ids.includes(r.id)),
+    );
+    expect(
+      (await repo.preferenceCandidates(randomUUID(), [1, ...Array<number>(767).fill(0)], 2)).map(
+        (r) => r.title.embeddingId,
+      ),
+    ).toEqual([active[3].id, active[2].id]);
+  });
+
+  it('scores unrated feedback once and lets a neutral library rating override praise', async () => {
+    const movieId = randomUUID(),
+      tvShowId = randomUUID();
+    const tx = {
+      $executeRaw: jest.fn(),
+      userLibraryEntry: {
+        findMany: async () => [
+          { movieId, tvShowId: null, personalRating: { toNumber: () => 6 }, viewingEvents: [] },
+        ],
+      },
+      recommendationFeedback: {
+        findMany: async () => [
+          { recommendation: { movieId, tvShowId: null }, feedbackType: 'watched_and_loved' },
+          { recommendation: { movieId: null, tvShowId }, feedbackType: 'not_my_type' },
+          { recommendation: { movieId: null, tvShowId }, feedbackType: 'watched_and_loved' },
+        ],
+      },
+    };
+    const repo = new VectorRepository({
+      $transaction: (read: (client: typeof tx) => unknown) => read(tx),
+    } as unknown as PrismaService);
+    const items = [
+      { title: { mediaType: 'MOVIE', mediaId: movieId } },
+      { title: { mediaType: 'TV', mediaId: tvShowId } },
+    ];
+    const current = jest
+      .spyOn(repo.embeddings, 'currentMedia')
+      .mockResolvedValue(items as Awaited<ReturnType<typeof repo.embeddings.currentMedia>>);
+    const snapshot = await repo.scoringSnapshot(randomUUID(), [], new Date(0), new Date(), []);
+    expect(current).toHaveBeenCalledWith(tx, expect.objectContaining({ shows: [tvShowId] }));
+    expect(snapshot.rated).toEqual([
+      { item: items[0], rating: 6 },
+      { item: items[1], rating: 4 },
+    ]);
   });
 
   describe('isPgvectorInstalled', () => {

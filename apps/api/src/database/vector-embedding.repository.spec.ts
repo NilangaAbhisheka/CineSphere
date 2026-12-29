@@ -67,6 +67,7 @@ describe('preference snapshot', () => {
           { movieId: null, tvShowId: id, personalRating: null },
         ]),
       },
+      recommendationFeedback: { findMany: jest.fn().mockResolvedValue([]) },
       embeddingCoordination: {
         findUnique: async () => ({
           activeModelName: output().modelName,
@@ -129,6 +130,23 @@ describe('preference snapshot', () => {
       embeddingStale: false,
       OR: [{ movieId: { in: [id] } }, { tvShowId: { in: [id] } }],
     });
+    tx.recommendationFeedback.findMany.mockResolvedValueOnce([
+      { recommendation: { movieId: id, tvShowId: null }, feedbackType: 'not_my_type' },
+      { recommendation: { movieId: null, tvShowId: id }, feedbackType: 'already_watched' },
+    ]);
+    expect(await repo.preferenceSnapshot('owner')).toEqual([
+      { ...movie, feedback: 'not_my_type' },
+      { ...show, feedback: 'already_watched' },
+    ]);
+    tx.userLibraryEntry.findMany.mockResolvedValueOnce([]);
+    tx.recommendationFeedback.findMany.mockResolvedValueOnce([
+      { recommendation: { movieId: id, tvShowId: null }, feedbackType: 'watched_and_loved' },
+      { recommendation: { movieId: null, tvShowId: id }, feedbackType: 'not_my_type' },
+    ]);
+    expect(await repo.preferenceSnapshot('owner')).toEqual([
+      { ...movie, rating: null, feedback: 'watched_and_loved' },
+      { ...show, feedback: 'not_my_type' },
+    ]);
     active.contentHash = 'outdated';
     expect(await repo.preferenceSnapshot('owner')).toEqual([show]);
     readVectors.mockResolvedValueOnce([]);

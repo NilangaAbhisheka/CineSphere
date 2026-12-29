@@ -13,7 +13,8 @@ import type {
   RecommendationScoreBreakdown,
 } from '@cinesphere/shared';
 import { discoveryCategories } from '@cinesphere/shared';
-import type { Prisma, RecommendationBatch, RecommendationRecord } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
+import { latestFirst, latestFeedback, suppressed } from '../database/recommendation-feedback.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
 import { VectorRepository } from '../database/vector.repository.js';
@@ -21,12 +22,21 @@ import { modeWeights } from '../library/diversity.js';
 import { ScoredPool, ScoringService } from '../library/scoring.service.js';
 import { PIPELINE_NAMES, PIPELINE_ERROR_CODES } from '../observability/observability.constants.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
-import type { GenerateRecommendationsDto, ImpressionDto } from './recommendations.dto.js';
+import type {
+  FeedbackDto,
+  GenerateRecommendationsDto,
+  ImpressionDto,
+} from './recommendations.dto.js';
 
-const orderedRecords = { records: { orderBy: { rank: 'asc' } } } as const;
+const orderedRecords = {
+  records: {
+    orderBy: { rank: 'asc' },
+    include: { feedback: { orderBy: latestFirst, take: 1, select: { feedbackType: true } } },
+  },
+} as const;
 
 function present(
-  batch: RecommendationBatch & { records: RecommendationRecord[] },
+  batch: Prisma.RecommendationBatchGetPayload<{ include: typeof orderedRecords }>,
 ): RecommendationBatchDTO {
   if (batch.status !== 'READY' && batch.status !== 'NO_POSITIVE_PROFILE')
     throw new Error('INVALID_BATCH');
@@ -42,6 +52,7 @@ function present(
     status: batch.status,
     items: batch.records.map((r) => ({
       id: r.id,
+      feedbackType: r.feedback[0]?.feedbackType ?? null,
       rank: r.rank,
       mediaType: r.movieId ? 'movie' : 'tv',
       mediaId: r.movieId ?? r.tvShowId!,
@@ -252,6 +263,13 @@ export class RecommendationsService {
       select: { id: true },
     });
     if (conflict) throw new ConflictException();
+    const feedback = await latestFeedback(tx, userId);
+    if (
+      selected.some(({ title }) =>
+        suppressed(feedback.get(title.mediaType + ':' + title.mediaId)?.feedbackType),
+      )
+    )
+      throw new ConflictException();
     const current = await this.vectors.embeddings.currentMedia(tx, { movies, shows });
     const byId = new Map(current.map((row) => [row.title.embeddingId, row]));
     return selected.map(({ title, score }, index) => {
@@ -274,6 +292,30 @@ export class RecommendationsService {
         ...score,
       };
     });
+  }
+
+  public async feedback(id: string, { eventId, feedbackType }: FeedbackDto): Promise<void> {
+    const userId = this.localUser();
+    try {
+      const record = await this.db.recommendationRecord.findFirst({
+        where: { id, batch: { userId } },
+        select: { id: true },
+      });
+      if (!record) throw new NotFoundException();
+      const data = { id: eventId, recommendationId: id, feedbackType };
+      const inserted = await this.db.recommendationFeedback.createMany({
+        data: [data],
+        skipDuplicates: true,
+      });
+      if (
+        !inserted.count &&
+        !(await this.db.recommendationFeedback.findFirst({ where: data, select: { id: true } }))
+      )
+        throw new ConflictException('Feedback event already used');
+    } catch (error) {
+      if (error instanceof NotFoundException || error instanceof ConflictException) throw error;
+      throw new ServiceUnavailableException('Recommendation feedback unavailable');
+    }
   }
 
   public async impression(id: string, { eventId, position }: ImpressionDto): Promise<void> {
