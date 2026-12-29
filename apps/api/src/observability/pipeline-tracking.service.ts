@@ -50,6 +50,9 @@ const UNSAFE_TEXT_PATTERNS = [
 const ALLOWED_METADATA_KEY_SET: ReadonlySet<string> = new Set(ALLOWED_METADATA_KEYS);
 
 const NUMERIC_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
+  'recomputedSources',
+  'rerankedSources',
+  'removedEdges',
   'fileSizeBytes',
   'validationErrorCount',
   'dimensions',

@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
 | Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.2 complete)**                                                                                                                   |
-| Current Milestone | Stages 5.1 and 5.2 complete. Stage 5.3 top-20 cache and incremental refresh implemented locally for films and shows. Deployment, refresh tooling and semantic acceptance are pending. |
+| Current Milestone | Stages 5.1 and 5.2 complete. Stage 5.3 API-side similarity refresh and telemetry implemented. Development migration, initial cache population and semantic acceptance remain pending. |
 | Last Updated      | 2026-12-28                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -813,8 +813,9 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 - [x] Implement exact cosine similarity using current, verified 768-dimensional embeddings. `VectorRepository.computeSimilarityBatch` returns up to 20 neighbours by default across movies and TV, excluding the source. Each read-only batch has its own snapshot.
 - [x] Implement exact top-20 precomputation and incremental refresh in `VectorRepository.refreshSimilarities`.
 - [x] Define the directed similarity cache and transactional replacement of changed lists.
-- [ ] Verify the permanent migration in isolation, then obtain approval for development deployment and initial cache population.
-- [ ] Implement similarity refresh script
+- [x] Verify the permanent cache migration on isolated PostgreSQL with pgvector, including both cascading foreign keys.
+- [x] Implement the [manual similarity refresh](README.md#similarity-refresh) with transactional success telemetry.
+- [ ] Obtain separate approval for development migration and initial cache population, then verify stored rankings.
 - [ ] Confirm neighbours are semantically sensible
 
 ### 5.4 User Preference Signals

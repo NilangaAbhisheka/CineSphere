@@ -5,6 +5,7 @@
   "scripts": {
     "build": "pnpm --filter @cinesphere/shared build && nest build",
     "audit:provenance": "pnpm build && node dist/scripts/run-provenance-audit.js",
+    "refresh:similarities": "pnpm build && node dist/scripts/refresh-similarities.js",
     "backfill:provenance": "pnpm build && node dist/scripts/run-provenance-backfill.js",
     "dev": "pnpm --filter @cinesphere/shared build && nest start --watch",
     "start": "pnpm --filter @cinesphere/shared build && nest start",

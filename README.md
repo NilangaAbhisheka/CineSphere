@@ -414,9 +414,21 @@ Discovery starts with the previous complete UTC day on first use. Later runs res
 
 Existing UNKNOWN and SYNTHETIC records are protected. Changes to embedding inputs mark vectors stale through database triggers. Embedding generation and detailed TV season ingestion remain separate.
 
+### Similarity refresh
+
+After the similarity migration is deployed and the operator has approval, supply the local PostgreSQL `DATABASE_URL` privately in the process environment. Use independently verified identity values for the intended database. Run from the repository root.
+
+```sh
+pnpm --filter @cinesphere/api refresh:similarities --refresh <database> <database-oid> <cluster-system-identifier>
+```
+
+The script accepts `cinesphere` or `cinesphere_test` on loopback with the public schema. The test URL override is allowed only for `cinesphere_test`. The script checks identity before starting a `refresh_similarities` pipeline run. It refreshes the top 20 neighbours of eligible embeddings without generating vectors. The cache and successful completion commit together.
+
+Run counters count eligible sources read, lists replaced and lists left unchanged. Metadata records full recomputations, incremental rerankings and obsolete edges removed. On a nonzero exit, check the target and pipeline history before another attempt. The script never retries automatically.
+
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Stages 5.3–5.4 similarity precomputation, data-quality checks, and planned Power BI operational dashboards (Import mode over read-only reporting views)
+- Stage 5.3 development cache population and semantic acceptance, data-quality checks, and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization

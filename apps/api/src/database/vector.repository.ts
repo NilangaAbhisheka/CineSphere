@@ -5,6 +5,14 @@ import { Prisma } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { SimilarityTitle, VectorEmbeddingRepository } from './vector-embedding.repository.js';
 
+export interface SimilarityRefresh {
+  eligibleCount: number;
+  recomputed: number;
+  reranked: number;
+  replaced: number;
+  removedEdges: number;
+}
+
 export interface SimilarityBatch {
   eligibleCount: number;
   nextAfter: string | null;
@@ -69,13 +77,9 @@ export class VectorRepository {
   }
 
   /** Publish one consistent snapshot. Only refresh writers exclude each other. */
-  public async refreshSimilarities(): Promise<{
-    eligibleCount: number;
-    recomputed: number;
-    reranked: number;
-    replaced: number;
-    removedEdges: number;
-  }> {
+  public async refreshSimilarities(
+    beforeCommit?: (summary: SimilarityRefresh, tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<SimilarityRefresh> {
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`LOCK TABLE media_similarities IN SHARE ROW EXCLUSIVE MODE NOWAIT`;
@@ -142,13 +146,15 @@ export class VectorRepository {
             replaced += changed.length;
           }
         }
-        return {
+        const summary = {
           eligibleCount: titles.length,
           recomputed: refill.length,
           reranked: revisit.length,
           replaced,
           removedEdges,
         };
+        await beforeCommit?.(summary, tx);
+        return summary;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120000 },
     );

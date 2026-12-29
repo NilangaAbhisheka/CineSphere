@@ -6,6 +6,8 @@ import {
   EmbeddingInput,
 } from '@cinesphere/shared';
 import { contentHash } from '../embeddings/canonical-text.js';
+import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
+import { refreshSimilarities } from '../scripts/refresh-similarities.js';
 import { PrismaService } from './prisma.service.js';
 import { VectorRepository } from './vector.repository.js';
 
@@ -102,6 +104,66 @@ describe('exact pgvector similarity', () => {
       ),
     );
   }
+
+  it('guards the CLI target and commits cache changes only with successful telemetry', async () => {
+    const identity = await db.checkConnection();
+    expect(identity.connected).toBe(true);
+    const args = [
+      '--refresh',
+      'cinesphere_test',
+      String(identity.databaseOid),
+      String(identity.systemIdentifier),
+    ];
+    const start = jest.spyOn(PipelineTrackingService.prototype, 'startRun');
+    const complete = jest.spyOn(PipelineTrackingService.prototype, 'completeRun');
+    try {
+      await expect(refreshSimilarities([])).rejects.toThrow('INVALID_REFRESH_ARGUMENTS');
+      await expect(refreshSimilarities([...args.slice(0, 3), args[3] + '0'])).rejects.toThrow(
+        'REFRESH_TARGET_MISMATCH',
+      );
+      expect(start).not.toHaveBeenCalled();
+      await fixture('MOVIE', 1, 0);
+      await fixture('TV', 0, 1);
+      start.mockResolvedValueOnce(null);
+      await expect(refreshSimilarities(args)).rejects.toThrow('REFRESH_TRACKING_UNAVAILABLE');
+      expect(await stored()).toEqual([]);
+      complete.mockRejectedValueOnce(new Error('sensitive error details'));
+      await expect(refreshSimilarities(args)).rejects.toThrow('SIMILARITY_REFRESH_FAILED');
+      expect(await stored()).toEqual([]);
+      const failedId = await start.mock.results[1].value;
+      const failed = await db.pipelineRun.findUniqueOrThrow({ where: { id: failedId } });
+      expect(failed).toMatchObject({ status: 'FAILED', errorCode: 'SIMILARITY_REFRESH_FAILED' });
+      expect(failed.errorSummary).not.toContain('sensitive');
+      const first = await refreshSimilarities(args);
+      await expectExactCache();
+      expect(await db.pipelineRun.findUniqueOrThrow({ where: { id: first.runId } })).toMatchObject({
+        pipelineName: 'refresh_similarities',
+        triggerType: 'CLI',
+        status: 'SUCCEEDED',
+        recordsRead: 2,
+        recordsUpdated: 2,
+        recordsSkipped: 0,
+        metadata: { recomputedSources: 2, rerankedSources: 0, removedEdges: 0 },
+      });
+      const replay = await refreshSimilarities(args);
+      expect(await db.pipelineRun.findUniqueOrThrow({ where: { id: replay.runId } })).toMatchObject(
+        {
+          status: 'SUCCEEDED',
+          recordsRead: 2,
+          recordsUpdated: 0,
+          recordsSkipped: 2,
+        },
+      );
+    } finally {
+      const runs = start.mock.results.map((r) => r.value as Promise<string | null>);
+      start.mockRestore();
+      complete.mockRestore();
+      const ids = (await Promise.all(runs)).filter((id): id is string => id !== null);
+      await db.pipelineRun.deleteMany({
+        where: { id: { in: ids }, pipelineName: 'refresh_similarities' },
+      });
+    }
+  });
 
   it('persists exact lists, reranks reverse neighbours on insertion and refills on staleness', async () => {
     await fixture('MOVIE', 1, 0);
