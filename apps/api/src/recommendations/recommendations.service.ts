@@ -1,0 +1,249 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type {
+  CurrentRecommendations,
+  RecommendationBatchDTO,
+  RecommendationScoreBreakdown,
+} from '@cinesphere/shared';
+import type { Prisma, RecommendationBatch, RecommendationRecord } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service.js';
+import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
+import { VectorRepository } from '../database/vector.repository.js';
+import { scoringWeights } from '../library/baseline-scoring.js';
+import { ScoredPool, ScoringService } from '../library/scoring.service.js';
+import { PIPELINE_NAMES, PIPELINE_ERROR_CODES } from '../observability/observability.constants.js';
+import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
+import type { GenerateRecommendationsDto, ImpressionDto } from './recommendations.dto.js';
+
+const orderedRecords = { records: { orderBy: { rank: 'asc' } } } as const;
+
+function present(
+  batch: RecommendationBatch & { records: RecommendationRecord[] },
+): RecommendationBatchDTO {
+  if (batch.status !== 'READY' && batch.status !== 'NO_POSITIVE_PROFILE')
+    throw new Error('INVALID_BATCH');
+  const mode = batch.diversityMode;
+  if (mode !== 'balanced' && mode !== 'safe' && mode !== 'experimental')
+    throw new Error('INVALID_DIVERSITY_MODE');
+  return {
+    id: batch.id,
+    generatedAt: batch.generatedAt.toISOString(),
+    algorithmVersion: batch.algorithmVersion,
+    status: batch.status,
+    items: batch.records.map((r) => ({
+      id: r.id,
+      rank: r.rank,
+      mediaType: r.movieId ? 'movie' : 'tv',
+      mediaId: r.movieId ?? r.tvShowId!,
+      title: r.title,
+      posterPath: r.posterPath,
+      reason: r.reason,
+      diversityMode: mode,
+      score: {
+        semanticSimilarity: r.semanticSimilarity,
+        preferenceMatch: r.preferenceMatch,
+        moodMatch: r.moodMatch,
+        qualitySignal: r.qualitySignal,
+        noveltyScore: r.noveltyScore,
+        totalScore: r.totalScore,
+      },
+    })),
+  };
+}
+
+function reason(
+  score: RecommendationScoreBreakdown,
+  weights: ReturnType<typeof scoringWeights>,
+): string {
+  const signals: [number, string][] = [
+    [weights.S * score.semanticSimilarity, 'Similarity to your positively rated titles'],
+    [
+      weights.P * score.preferenceMatch,
+      score.preferenceMatch === 0.5
+        ? 'The neutral preference score'
+        : 'Genre and keyword preferences',
+    ],
+    [
+      weights.M * score.moodMatch,
+      score.moodMatch === 0.5 ? 'The neutral mood score' : 'Mood match',
+    ],
+    [weights.Q * score.qualitySignal, 'The quality score'],
+    [weights.N * score.noveltyScore, 'The novelty score'],
+  ];
+  const [value, label] = signals.sort((a, b) => b[0] - a[0])[0];
+  return value > 0
+    ? label + ' contributed most to the score.'
+    : 'Selected from the eligible candidate pool.';
+}
+
+@Injectable()
+export class RecommendationsService {
+  private generating = false;
+  constructor(
+    private readonly db: PrismaService,
+    private readonly owner: SingleUserBootstrap,
+    private readonly scoring: ScoringService,
+    private readonly vectors: VectorRepository,
+    private readonly tracker: PipelineTrackingService,
+    private readonly config: ConfigService,
+  ) {}
+
+  private localUser(): string {
+    if (this.config.get<string>('HOSTED_MODE', 'false') !== 'false') throw new ForbiddenException();
+    return this.owner.getUserId();
+  }
+
+  public async current(): Promise<CurrentRecommendations> {
+    const userId = this.localUser();
+    try {
+      const batch = await this.db.recommendationBatch.findFirst({
+        where: { userId },
+        orderBy: [{ generatedAt: 'desc' }, { id: 'desc' }],
+        include: orderedRecords,
+      });
+      return batch ? present(batch) : { status: 'NOT_GENERATED', items: [] };
+    } catch {
+      throw new ServiceUnavailableException('Recommendation history unavailable');
+    }
+  }
+
+  public async generate({
+    limit = 10,
+    mood,
+  }: GenerateRecommendationsDto): Promise<RecommendationBatchDTO> {
+    const userId = this.localUser();
+    if (this.generating) throw new ConflictException('Generation in progress');
+    this.generating = true;
+    let runId: string | null = null;
+    try {
+      runId = await this.tracker.startRun({
+        pipelineName: PIPELINE_NAMES.RECOMMENDATIONS,
+        triggerType: 'MANUAL',
+      });
+      if (!runId) throw new Error('TRACKING_UNAVAILABLE');
+      const recent = await this.db.recommendationRecord.findMany({
+        where: { batch: { userId, generatedAt: { gte: new Date(Date.now() - 30 * 86400000) } } },
+        select: { movieId: true, tvShowId: true },
+        distinct: ['movieId', 'tvShowId'],
+      });
+      const weights = scoringWeights(this.config.get<string>('RECOMMENDATION_WEIGHTS'));
+      const ranked = await this.scoring.rank({
+        mood,
+        recentRecommendations: recent.map((r) => ({
+          mediaType: r.movieId ? 'MOVIE' : 'TV',
+          mediaId: r.movieId ?? r.tvShowId!,
+        })),
+      });
+      // Keep Python and candidate retrieval outside the short publication transaction.
+      return await this.db.$transaction(
+        async (tx) => {
+          const rows = await this.snapshot(tx, userId, ranked.candidates.slice(0, limit), weights);
+          const batch = await tx.recommendationBatch.create({
+            data: {
+              userId,
+              algorithmVersion: 'baseline-v1',
+              weights,
+              mood,
+              status: ranked.status,
+              records: rows.length ? { createMany: { data: rows } } : undefined,
+            },
+            include: orderedRecords,
+          });
+          await this.tracker.completeRun(
+            runId,
+            {
+              recordsRead: ranked.candidates.length,
+              recordsInserted: rows.length,
+              recordsSkipped: ranked.candidates.length - rows.length,
+            },
+            tx,
+          );
+          return present(batch);
+        },
+        { isolationLevel: 'RepeatableRead', timeout: 15000 },
+      );
+    } catch (error) {
+      if (runId)
+        await this.tracker.failRun(runId, { errorCode: PIPELINE_ERROR_CODES.UNEXPECTED_ERROR });
+      if (
+        error instanceof ConflictException ||
+        (error instanceof Error && error.message === 'STALE_CANDIDATE_POOL')
+      )
+        throw new ConflictException('Candidate pool changed');
+      throw new ServiceUnavailableException('Recommendation generation unavailable');
+    } finally {
+      this.generating = false;
+    }
+  }
+
+  private async snapshot(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    selected: ScoredPool['candidates'],
+    weights: ReturnType<typeof scoringWeights>,
+  ): Promise<Prisma.RecommendationRecordCreateManyBatchInput[]> {
+    if (!selected.length) return [];
+    const movies = selected
+      .filter((c) => c.title.mediaType === 'MOVIE')
+      .map((c) => c.title.mediaId);
+    const shows = selected.filter((c) => c.title.mediaType === 'TV').map((c) => c.title.mediaId);
+    const conflict = await tx.userLibraryEntry.findFirst({
+      where: { userId, OR: [{ movieId: { in: movies } }, { tvShowId: { in: shows } }] },
+      select: { id: true },
+    });
+    if (conflict) throw new ConflictException();
+    const current = await this.vectors.embeddings.currentMedia(tx, { movies, shows });
+    const byId = new Map(current.map((row) => [row.title.embeddingId, row]));
+    return selected.map(({ title, score }, index) => {
+      const item = byId.get(title.embeddingId);
+      if (
+        !item ||
+        item.title.mediaId !== title.mediaId ||
+        item.title.mediaType !== title.mediaType ||
+        item.title.metadataRevision !== title.metadataRevision ||
+        item.title.contentHash !== title.contentHash
+      )
+        throw new ConflictException();
+      return {
+        rank: index + 1,
+        movieId: title.mediaType === 'MOVIE' ? title.mediaId : null,
+        tvShowId: title.mediaType === 'TV' ? title.mediaId : null,
+        title: item.displayTitle,
+        posterPath: item.posterPath,
+        reason: reason(score, weights),
+        ...score,
+      };
+    });
+  }
+
+  public async impression(id: string, { eventId, position }: ImpressionDto): Promise<void> {
+    const userId = this.localUser();
+    try {
+      const record = await this.db.recommendationRecord.findFirst({
+        where: { id, batch: { userId } },
+        select: { id: true },
+      });
+      if (!record) throw new NotFoundException();
+      const result = await this.db.recommendationImpression.createMany({
+        data: [{ id: eventId, recommendationId: id, position }],
+        skipDuplicates: true,
+      });
+      if (result.count === 0) {
+        const same = await this.db.recommendationImpression.findFirst({
+          where: { id: eventId, recommendationId: id, position },
+          select: { id: true },
+        });
+        if (!same) throw new ConflictException('Impression event already used');
+      }
+    } catch (error) {
+      if (error instanceof NotFoundException || error instanceof ConflictException) throw error;
+      throw new ServiceUnavailableException('Impression tracking unavailable');
+    }
+  }
+}

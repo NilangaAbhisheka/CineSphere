@@ -1,4 +1,5 @@
 export const PIPELINE_NAMES = {
+  RECOMMENDATIONS: 'generate_recommendations',
   SIMILARITY_REFRESH: 'refresh_similarities',
   CATALOGUE_SYNC: 'sync_catalogue',
   IMPORT_JSON: 'import_json',

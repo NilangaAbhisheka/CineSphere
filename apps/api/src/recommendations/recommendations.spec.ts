@@ -1,0 +1,202 @@
+import { randomUUID } from 'node:crypto';
+import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { PrismaService } from '../database/prisma.service.js';
+import type { VectorRepository } from '../database/vector.repository.js';
+import type { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
+import type { ScoringService } from '../library/scoring.service.js';
+import type { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
+import { GenerateRecommendationsDto, ImpressionDto } from './recommendations.dto.js';
+import { RecommendationsService } from './recommendations.service.js';
+
+const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
+describe('recommendation request validation', () => {
+  it.each([
+    { limit: 0 },
+    { limit: 51 },
+    { limit: 2.5 },
+    { limit: null },
+    { mood: 'other' },
+    { userId: 'other' },
+    { score: 1 },
+  ])('rejects invalid generation input %#', async (body) => {
+    await expect(
+      pipe.transform(body, { type: 'body', metatype: GenerateRecommendationsDto }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+  it.each([
+    { position: 1 },
+    { position: 0, eventId: randomUUID() },
+    { position: 1, eventId: randomUUID(), shownAt: 'yesterday' },
+  ])('rejects invalid display input %#', async (body) => {
+    await expect(
+      pipe.transform(body, { type: 'body', metatype: ImpressionDto }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+function setup(hosted = false) {
+  const userId = randomUUID();
+  const config = new ConfigService({
+    HOSTED_MODE: String(hosted),
+    RECOMMENDATION_WEIGHTS: '{"S":1,"P":0,"M":0,"Q":0,"N":0}',
+  });
+  const tracker = {
+    startRun: jest.fn().mockResolvedValue(randomUUID()),
+    failRun: jest.fn(),
+    completeRun: jest.fn(),
+  };
+  const batch = { findFirst: jest.fn(), create: jest.fn() };
+  const tx = { recommendationBatch: batch, userLibraryEntry: { findFirst: jest.fn() } };
+  const db = {
+    recommendationBatch: batch,
+    recommendationRecord: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
+    recommendationImpression: { createMany: jest.fn(), findFirst: jest.fn() },
+    $transaction: jest.fn((run: (client: typeof tx) => Promise<unknown>) => run(tx)),
+  };
+  const rank = jest.fn();
+  const currentMedia = jest.fn();
+  const service = new RecommendationsService(
+    db as unknown as PrismaService,
+    { getUserId: () => userId } as SingleUserBootstrap,
+    { rank } as unknown as ScoringService,
+    { embeddings: { currentMedia } } as unknown as VectorRepository,
+    tracker as unknown as PipelineTrackingService,
+    config,
+  );
+  return { userId, service, rank, tracker, batch, db, tx, currentMedia };
+}
+
+describe('personal recommendation publication', () => {
+  it('prevents hosted access before any personal query or run', async () => {
+    const { service, db, tracker } = setup(true);
+    await expect(service.current()).rejects.toMatchObject({ status: 403 });
+    await expect(service.generate({})).rejects.toMatchObject({ status: 403 });
+    await expect(
+      service.impression(randomUUID(), { eventId: randomUUID(), position: 1 }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(db.recommendationBatch.findFirst).not.toHaveBeenCalled();
+    expect(db.recommendationRecord.findFirst).not.toHaveBeenCalled();
+    expect(tracker.startRun).not.toHaveBeenCalled();
+  });
+  it('reads only the latest owner snapshot, without generating or logging impressions', async () => {
+    const { service, db, rank, userId } = setup();
+    expect(await service.current()).toEqual({ status: 'NOT_GENERATED', items: [] });
+    expect(db.recommendationBatch.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId },
+        orderBy: [{ generatedAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
+    expect(rank).not.toHaveBeenCalled();
+    expect(db.recommendationImpression.createMany).not.toHaveBeenCalled();
+  });
+  it('publishes an explicit cold start, rejects overlap and completes telemetry within the transaction', async () => {
+    const { service, rank, batch, tracker, tx } = setup();
+    rank.mockResolvedValue({ status: 'NO_POSITIVE_PROFILE', candidates: [] });
+    batch.create.mockResolvedValue({
+      id: randomUUID(),
+      status: 'NO_POSITIVE_PROFILE',
+      diversityMode: 'balanced',
+      generatedAt: new Date(),
+      records: [],
+    });
+    const pending = service.generate({});
+    await expect(service.generate({})).rejects.toMatchObject({ status: 409 });
+    expect(await pending).toMatchObject({ status: 'NO_POSITIVE_PROFILE', items: [] });
+    expect(tracker.completeRun).toHaveBeenCalledWith(
+      expect.any(String),
+      { recordsRead: 0, recordsInserted: 0, recordsSkipped: 0 },
+      tx,
+    );
+  });
+  it('forwards recent titles, limits stored ranks and keeps personal data out of counters', async () => {
+    const { service, db, rank, batch, currentMedia, tracker, tx } = setup();
+    const title = {
+      mediaType: 'TV',
+      mediaId: randomUUID(),
+      embeddingId: randomUUID(),
+      contentHash: 'hash',
+      metadataRevision: 3,
+    };
+    const score = {
+      semanticSimilarity: 0.7,
+      preferenceMatch: 0.5,
+      moodMatch: 1,
+      qualitySignal: 0.4,
+      noveltyScore: 0,
+      totalScore: 0.7,
+    };
+    db.recommendationRecord.findMany.mockResolvedValue([
+      { movieId: null, tvShowId: title.mediaId },
+    ]);
+    rank.mockResolvedValue({
+      status: 'READY',
+      candidates: [
+        { title, score },
+        { title, score },
+      ],
+    });
+    currentMedia.mockResolvedValue([{ title, displayTitle: 'Example', posterPath: null }]);
+    batch.create.mockImplementation(({ data }) => ({
+      ...data,
+      id: randomUUID(),
+      diversityMode: 'balanced',
+      generatedAt: new Date(),
+      records: data.records.createMany.data,
+    }));
+    const result = await service.generate({ limit: 1, mood: 'light' });
+    expect(rank).toHaveBeenCalledWith({
+      mood: 'light',
+      recentRecommendations: [{ mediaType: 'TV', mediaId: title.mediaId }],
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      rank: 1,
+      score,
+      mediaType: 'tv',
+      title: 'Example',
+      reason: expect.stringContaining('Similarity'),
+    });
+    expect(tracker.completeRun).toHaveBeenCalledWith(
+      expect.any(String),
+      { recordsRead: 2, recordsInserted: 1, recordsSkipped: 1 },
+      tx,
+    );
+    tx.userLibraryEntry.findFirst.mockResolvedValue({ id: 'added' });
+    await expect(service.generate({})).rejects.toMatchObject({ status: 409 });
+    expect(batch.create).toHaveBeenCalledTimes(1);
+  });
+  it('sanitizes errors and releases the overlap guard after failure', async () => {
+    const { service, rank, tracker, batch } = setup();
+    rank.mockRejectedValue(new Error('private details'));
+    await expect(service.generate({})).rejects.toThrow(/^Recommendation generation unavailable$/);
+    await expect(service.generate({})).rejects.toMatchObject({ status: 503 });
+    expect(tracker.failRun).toHaveBeenCalledTimes(2);
+    expect(batch.create).not.toHaveBeenCalled();
+  });
+  it('requires ownership and allows only identical impression retries', async () => {
+    const { service, db, userId } = setup();
+    const id = randomUUID(),
+      eventId = randomUUID();
+    await expect(service.impression(id, { eventId, position: 1 })).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(db.recommendationRecord.findFirst).toHaveBeenCalledWith({
+      where: { id, batch: { userId } },
+      select: { id: true },
+    });
+    expect(db.recommendationImpression.createMany).not.toHaveBeenCalled();
+    db.recommendationRecord.findFirst.mockResolvedValue({ id });
+    db.recommendationImpression.createMany.mockResolvedValue({ count: 0 });
+    db.recommendationImpression.findFirst.mockResolvedValueOnce({ id: eventId });
+    await service.impression(id, { eventId, position: 1 });
+    expect(db.recommendationImpression.findFirst).toHaveBeenCalledWith({
+      where: { id: eventId, recommendationId: id, position: 1 },
+      select: { id: true },
+    });
+    await expect(service.impression(id, { eventId, position: 2 })).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+});

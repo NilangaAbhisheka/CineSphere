@@ -51,6 +51,8 @@ export interface SimilarityTitle {
 }
 export interface CurrentMedia {
   title: SimilarityTitle;
+  displayTitle: string;
+  posterPath: string | null;
   genres: string[];
   keywords: string[];
   voteAverage: number | null;
@@ -468,6 +470,8 @@ export class VectorEmbeddingRepository {
           const input = this.toInput(row);
           if (!hasUsableMetadata(input) || contentHash(input) !== vector.contentHash) continue;
           valid.set(vector.id, {
+            displayTitle: input.title,
+            posterPath: row.posterPath,
             genres: input.genres,
             keywords: input.keywords,
             voteAverage: row.voteAverage,

@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–4 and Stages 5.0–5.5 complete for the approved scope. Stage 5.6 verified locally.<br>
+**Status:** Phases 1–4 and Stages 5.0–5.6 complete for the approved scope. Stage 5.7 verified locally.<br>
 **Last Updated:** 2026-12-29<br>
 **Version:** 2.3
 
@@ -40,6 +40,7 @@ flowchart TD
         Services["Business Logic Services"]
         PrismaClient["Prisma ORM Client"]
         Similarity["VectorRepository · exact pgvector top 20"]
+        Scoring["Recommendation scoring"]
     end
 
     subgraph MLLayer["Python ML Inference CLI\n(ml/) — stateless JSONL subprocess"]
@@ -47,7 +48,6 @@ flowchart TD
         Preferences["Preference signals"]
         Clustering["HDBSCAN Clustering\n(planned)"]
         UMAP["UMAP 2D Reduction\n(viz only, planned)"]
-        Scoring["Recommendation Scoring\n(planned)"]
         TasteProfiling["Taste Profiling\n(planned)"]
     end
 
@@ -63,6 +63,7 @@ flowchart TD
     API --> Services
     Services --> PrismaClient
     Services --> Similarity --> PrismaClient
+    Services --> Scoring
     Services -->|HTTP| TMDB
     Services -->|HTTP (optional)| Ollama
     Services -->|spawn + JSONL| MLLayer
@@ -187,7 +188,7 @@ flowchart TD
 - Derive positive and negative preference vectors from eligible title embeddings. NestJS owns the similarity cache and its refresh.
 - Run HDBSCAN clustering on high-dimensional embedding space.
 - Run UMAP to generate 2D coordinates for visualization only.
-- Compute recommendation scores and taste profile snapshots.
+- Compute taste profile snapshots (planned). NestJS owns recommendation scoring.
 - Emit validated JSONL output to NestJS, which performs all runtime PostgreSQL persistence, lease fencing, and cutover via `VectorRepository`.
 
 **Operating model:** Scripts run on-demand — triggered manually, by the backend, or on a schedule. There is no permanently running ML service.
@@ -220,17 +221,23 @@ sequenceDiagram
     participant UI as Frontend (Next.js)
     participant API as Backend (NestJS)
     participant DB as PostgreSQL
-    participant ML as Python ML (pre-run)
+    participant ML as Python preference CLI
 
-    Note over ML,DB: (Pre-run) Embeddings, similarity, and<br/>scores already computed and stored
-
+    UI->>API: POST /api/recommendations/generate
+    API->>DB: Read library and eligible embeddings
+    opt Changed preference input
+        API->>ML: Send JSONL snapshot
+        ML-->>API: Return separate preference signals
+    end
+    API->>DB: Retrieve candidates and recent history
+    API->>API: Score, rank and explain
+    API->>DB: Save batch, ranked records and successful run atomically
+    API-->>UI: Return saved batch
     UI->>API: GET /api/recommendations
-    API->>DB: Fetch precomputed recommendation candidates
-    API->>DB: Fetch user preference signals and feedback history
-    API->>API: Apply scoring and ranking
-    API->>DB: Store recommendation impression record
-    API-->>UI: Return ranked recommendations with reasons
-    UI-->>UI: Display recommendations with explanations
+    API->>DB: Read latest saved batch
+    API-->>UI: Return snapshot without generating or counting views
+    UI->>API: POST /api/recommendations/:id/impressions after display
+    API->>DB: Record display event once per event ID
 ```
 
 ### 3.2 ML Pipeline Execution (NestJS-Orchestrated Stateless JSONL — Stage 5.1+)
@@ -368,7 +375,7 @@ To override the defaults, set `RECOMMENDATION_WEIGHTS` to a JSON object such as 
 - **P** uses genres and TMDB keywords as proxies for themes and style. Each distinct tag on a current eligible library title receives positive support equal to its rating for 7–10 or opposition of `11 − rating` for 1–4. Unrated and neutral entries contribute neither. For each candidate tag use `(support + 5) / (support + opposition + 10)` to shrink sparse evidence toward 0.5. Average tags within each available group, then average the groups equally. No tags gives 0.5.
 - **M** matches a predefined mood (`light`, `tense`, `adventurous`, `romantic` or `reflective`) against trimmed, lowercased genre and keyword names. Any exact match scores 1, a miss scores 0 and absent mood or tags score 0.5.
 - **Q** multiplies the vote average divided by 10, popularity scaled as `p / (p + 50)` for nonnegative p, and a release factor of `0.9 + 0.1 × 2^(-ageDays / 365)`. Age starts at zero on release or first air. An unknown date gets no recency bonus. Missing rating or popularity gives 0.5.
-- **N** subtracts the highest cosine clamped to [0, 1] from 1 across current embeddings of titles viewed in the previous 30 days and any caller-supplied recent recommendations. An exact repeat scores 0. No usable history gives 0.5. Stage 5.7 will own impression storage.
+- **N** subtracts the highest cosine clamped to [0, 1] from 1 across current embeddings of titles viewed in the previous 30 days and any caller-supplied recent recommendations. An exact repeat scores 0. No usable history gives 0.5. Generation supplies the last 30 days of saved recommendations. Impressions are tracked separately.
 
 Scoring uses a separate read-only snapshot and rejects a candidate that changed embedding or revision, lost eligibility or entered the library after retrieval. These heuristics are experimental. Synthetic tests verify calculations and ordering, and do not measure personal satisfaction.
 

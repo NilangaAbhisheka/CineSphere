@@ -7,6 +7,7 @@ import { HealthModule } from './health/health.module.js';
 import { TmdbModule } from './tmdb/tmdb.module.js';
 import { CatalogueModule } from './catalogue/catalogue.module.js';
 import { LibraryModule } from './library/library.module.js';
+import { RecommendationsModule } from './recommendations/recommendations.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { StatsModule } from './stats/stats.module.js';
 import { ImportModule } from './import/import.module.js';
@@ -26,6 +27,7 @@ import { ObservabilityModule } from './observability/observability.module.js';
     TmdbModule,
     CatalogueModule,
     LibraryModule,
+    RecommendationsModule,
     DashboardModule,
     StatsModule,
     ImportModule,

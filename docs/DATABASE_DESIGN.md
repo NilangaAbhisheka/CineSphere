@@ -1,8 +1,8 @@
 # CineSphere — Database Design
 
-**Status:** Phases 1–4, observability and Stage 5.1 implemented. Development history verified through migration 14.
+**Status:** Development through Stage 5.6. Stage 5.7 migration tested only on isolated PostgreSQL.
 
-**Last Updated:** 2026-12-28
+**Last Updated:** 2026-12-29
 
 **Version:** 1.5
 
@@ -48,8 +48,9 @@
 | `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Deployed (Stage 5.3)    |
 | `ClusterAssignment`        | HDBSCAN cluster assignment and UMAP 2D coordinates.                                                   | Planned (Phase 8)       |
 | `Cluster`                  | Cluster metadata (label, description, colour).                                                        | Planned (Phase 8)       |
-| `RecommendationRecord`     | A single recommendation shown to the user.                                                            | Planned (Phase 5)       |
-| `RecommendationImpression` | Record that a recommendation was displayed.                                                           | Planned (Phase 6)       |
+| `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Isolated test (5.7)     |
+| `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Isolated test (5.7)     |
+| `RecommendationImpression` | One confirmed display event.                                                                          | Isolated test (5.7)     |
 | `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Planned (Phase 6)       |
 | `TasteProfile`             | Current structured taste profile.                                                                     | Planned (Phase 6)       |
 | `TasteProfileSnapshot`     | Historical snapshots of the taste profile.                                                            | Planned (Phase 6)       |
@@ -660,73 +661,17 @@ The cache describes the last committed refresh. Readers must check both endpoint
 
 ### 3.20 RecommendationRecord
 
-**Purpose:** A single recommendation generated for the user. Records are immutable after creation — historical records are preserved even when the algorithm changes.
+Migration `20261229000000_recommendation_history` adds three append-only tables. The existing catalogue and embeddings are unchanged.
 
-| Field | Type | Notes |
-
-| ------------------ | ------------------------------------------ | ------------------------------------------------------------ |
-
-| `id` | `UUID` PK | |
-
-| `userId` | `UUID` FK → `User.id` | |
-
-| `mediaId` | `UUID` FK → `Media.id` | The recommended item |
-
-| `generatedAt` | `TIMESTAMPTZ` | |
-
-| `algorithmVersion` | `VARCHAR(50)` | Version tag for the scoring algorithm used |
-
-| `totalScore` | `FLOAT` | Final composite score |
-
-| `scoreS` | `FLOAT` | Semantic similarity component |
-
-| `scoreP` | `FLOAT` | Preference match component |
-
-| `scoreM` | `FLOAT` | Mood match component |
-
-| `scoreQ` | `FLOAT` | Quality signal component |
-
-| `scoreN` | `FLOAT` | Novelty component |
-
-| `reason` | `TEXT` | Human-readable explanation of the recommendation |
-
-| `diversityMode` | `ENUM('safe', 'balanced', 'experimental')` | Diversity mode active when generated |
-
-| `source` | `VARCHAR(100)` | Recommendation source (e.g., "content_based", "hidden_gems") |
-
-| `addedToLibrary` | `BOOLEAN` | Whether the user added this to their library |
-
-| `addedToLibraryAt` | `TIMESTAMPTZ` | |
-
-| `watched` | `BOOLEAN` | Whether the user eventually watched this |
-
-| `watchedAt` | `TIMESTAMPTZ` | |
-
-| `personalRating` | `DECIMAL(3,1)` | The user's eventual rating, if any |
-
-**Indexes:**
-
-- `(userId, generatedAt DESC)` — recommendation history queries.
-
-- `(userId, mediaId)` — check if item has been previously recommended.
-
----
+- `recommendation_batches` stores a UUID, restricted user FK, generation timestamp, algorithm version, weights, mood, diversity mode, source and status. The latest batch is selected by owner, descending timestamp and descending UUID. Empty batches distinguish a missing positive profile from an exhausted candidate pool.
+- `recommendation_records` stores a UUID, restricted batch FK, exactly one restricted movie or TV FK, one-based rank, title and poster snapshots, reason, five component scores and total. Scores must be in [0, 1]. Rank and each typed title are unique per batch.
+- Generation commits records and successful pipeline counters together. The service rejects overlapping requests in one process and rechecks candidate eligibility and library exclusion at the publication snapshot. Concurrent changes after that snapshot are reflected by later generation.
 
 ### 3.21 RecommendationImpression
 
-**Purpose:** Records that a recommendation was actually displayed to the user (impression tracking for evaluation). A recommendation may be generated but not shown immediately.
+`recommendation_impressions` stores a client-generated UUID per display, a restricted recommendation FK, server timestamp and positive position. Reusing an event ID with the same recommendation and position is idempotent. A different payload conflicts. The API scopes access through the batch owner.
 
-| Field | Type | Notes |
-
-| ------------------ | ------------------------------------- | ----------------------------------------------- |
-
-| `id` | `UUID` PK | |
-
-| `recommendationId` | `UUID` FK → `RecommendationRecord.id` | |
-
-| `shownAt` | `TIMESTAMPTZ` | When the recommendation was shown |
-
-| `position` | `INTEGER` | Position in the recommendation list (1-indexed) |
+Update and delete triggers protect all three tables. Future feedback and outcomes belong outside the original score snapshot.
 
 ---
 
@@ -1132,22 +1077,21 @@ erDiagram
 
 
 
-    RecommendationRecord {
-
+    RecommendationBatch {
         uuid id PK
-
         uuid userId FK
-
-        uuid mediaId FK
-
-        float totalScore
-
-        string reason
-
         timestamp generatedAt
+        string algorithmVersion
+    }
 
-        bool watched
-
+    RecommendationRecord {
+        uuid id PK
+        uuid batchId FK
+        uuid movieId FK
+        uuid tvShowId FK
+        int rank
+        float totalScore
+        string reason
     }
 
 
@@ -1234,7 +1178,10 @@ erDiagram
 
     User ||--o{ TasteProfileSnapshot : "generates"
 
-    User ||--o{ RecommendationRecord : "receives"
+    User ||--o{ RecommendationBatch : "receives"
+    RecommendationBatch ||--o{ RecommendationRecord : "contains"
+    Movie |o--o{ RecommendationRecord : "movie"
+    TvShow |o--o{ RecommendationRecord : "show"
 
     User ||--o{ PersonalRating : "gives"
 
@@ -1368,7 +1315,7 @@ For typical catalogue sizes (< 50,000 items), exact nearest neighbour search via
 
 2. **Personal records are never deleted without explicit user action.** Library entries, ratings, and reviews must survive re-imports and algorithm changes.
 
-3. **Recommendation records are immutable.** A `RecommendationRecord` once created is never modified. Outcomes (`watched`, `personalRating`) are updated, but the original scores and reasons are preserved.
+3. **Recommendation history is immutable.** Later outcomes must preserve the original batch, scores, reasons and impressions.
 
 4. **Import transactions are atomic.** An import that fails partway through must be fully rolled back. No partial state is permitted.
 

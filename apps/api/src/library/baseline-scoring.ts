@@ -21,7 +21,7 @@ export function scoringWeights(raw?: string): Weights {
   throw new Error('INVALID_RECOMMENDATION_WEIGHTS');
 }
 
-const moods = {
+export const moods = {
   light: ['comedy', 'family', 'animation', 'feel-good'],
   tense: ['thriller', 'horror', 'mystery', 'suspense'],
   adventurous: ['adventure', 'action', 'action & adventure', 'exploration'],

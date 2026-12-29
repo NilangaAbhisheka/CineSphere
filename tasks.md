@@ -11,8 +11,8 @@
 | Project           | CineSphere                                                                                                                                                                            |
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform                                                                                                     |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package                                                                                                                |
-| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.6 complete)**                                                                                                                   |
-| Current Milestone | Stage 5.5 candidate generation published. Stage 5.6 baseline scoring verified on isolated PostgreSQL. Stage 5.7 recommendation storage and API are next. No live recommendations yet. |
+| Phase             | **Phase 5 — Recommendation Engine Foundation (Stage 5.7 verified)**                                                                                                                   |
+| Current Milestone | Stage 5.6 scoring published. Stage 5.7 recommendation storage and API verified using isolated PostgreSQL. The development migration and first recommendation run still need approval. |
 | Last Updated      | 2026-12-29                                                                                                                                                                            |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -60,7 +60,7 @@ Phase 1  — Project Foundation                  ██████████�
 Phase 2  — Catalogue and TMDB Integration      ████████████████  100% (Phase 2A schema, Phase 2B ingestion, Phase 2C discovery, Phase 2.5 Discover UI)
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
-Phase 5  — Recommendation Engine Foundation    █████████░░░░░░░  Stages 5.1–5.6 implemented locally, Stage 5.7 pending
+Phase 5  — Recommendation Engine Foundation    ████████████████  Stages 5.1–5.7 implemented, development rollout pending
 Phase 6  — Recommendation Intelligence         ░░░░░░░░░░░░░░░░  0%
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
@@ -844,11 +844,13 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 
 ### 5.7 Recommendation Storage and API
 
-- [ ] `POST /api/recommendations/generate` — trigger generation
-- [ ] `GET /api/recommendations` — retrieve current recommendations
-- [ ] Store recommendation records with score breakdown and reason
-- [ ] Store recommendation impressions (shown to user)
-- [ ] Preserve historical recommendation records even when algorithm changes
+- [x] `POST /api/recommendations/generate` — trigger generation
+- [x] `GET /api/recommendations` — retrieve current recommendations
+- [x] Store recommendation records with score breakdown and reason
+- [x] Record actual displays via `POST /api/recommendations/:id/impressions`
+- [x] Preserve historical recommendation records even when algorithm changes
+
+Verified on disposable PostgreSQL with synthetic titles. The private API requires migration `20261229000000_recommendation_history`. Development deployment and generation remain pending separate approval.
 
 ---
 

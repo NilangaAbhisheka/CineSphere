@@ -26,3 +26,19 @@ export interface RecommendationItemDTO {
   reason: string;
   diversityMode: DiversityMode;
 }
+
+export interface StoredRecommendation extends RecommendationItemDTO {
+  id: string;
+  rank: number;
+}
+
+export interface RecommendationBatchDTO {
+  id: string;
+  generatedAt: string;
+  algorithmVersion: string;
+  status: 'READY' | 'NO_POSITIVE_PROFILE';
+  items: StoredRecommendation[];
+}
+
+export type CurrentRecommendations =
+  RecommendationBatchDTO | { status: 'NOT_GENERATED'; items: [] };

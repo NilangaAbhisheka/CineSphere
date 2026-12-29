@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Preference signals, candidate retrieval and baseline scoring are verified on isolated PostgreSQL. Recommendation storage and API are pending.
+**Current phase:** Stage 5.3 accepted with limitations. The verified development cache holds 20 neighbours for each of 1,999 eligible titles. Preference signals, candidate retrieval and baseline scoring are verified on isolated PostgreSQL. Stage 5.7 storage and API passed isolated testing. Development deployment remains pending.
 
 **What exists & is verified:**
 
@@ -426,9 +426,17 @@ The script accepts `cinesphere` or `cinesphere_test` on loopback with the public
 
 Run counters count eligible sources read, lists replaced and lists left unchanged. Metadata records full recomputations, incremental rerankings and obsolete edges removed. On a nonzero exit, check the target and pipeline history before another attempt. The script never retries automatically.
 
+### Personal recommendations
+
+Local mode requires the Stage 5.7 migration. These routes have been tested on an isolated database only. Hosted mode refuses all three.
+
+- `POST /api/recommendations/generate` accepts `{}` or, for example, `{"limit":10,"mood":"light"}`. The limit defaults to 10 and ranges from 1 to 50. Optional moods are `light`, `tense`, `adventurous`, `romantic` and `reflective`. Each successful request saves a new balanced list with ranks, scores and reasons.
+- `GET /api/recommendations` reads the most recent saved list without writing anything. Before generation the status is `NOT_GENERATED`. A missing positive profile returns `NO_POSITIVE_PROFILE`. A `READY` list can be empty when no eligible candidates remain.
+- `POST /api/recommendations/:id/impressions` records a displayed item using its recommendation ID. Send an `eventId` (fresh UUID v4 per display) and one-based `position`. Retry the same display with the same payload. Successful acknowledgments return 204.
+
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Recommendation storage and API, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
+- Development rollout of recommendations, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Phase 6 recommendation intelligence, diversity modes, feedback collection, and Taste Profile
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization

@@ -36,6 +36,7 @@ model User {
   updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   libraryEntries UserLibraryEntry[]
+  recommendationBatches RecommendationBatch[]
 
   @@map("users")
 }
@@ -107,6 +108,7 @@ model Movie {
   keywords       Keyword[]
   personCredits  PersonCredit[]
   libraryEntries UserLibraryEntry[]
+  recommendations RecommendationRecord[]
 
   @@index([popularity])
   @@index([provenance], map: "idx_movies_provenance")
@@ -158,6 +160,7 @@ model TvShow {
   seasons        Season[]
   personCredits  PersonCredit[]
   libraryEntries UserLibraryEntry[]
+  recommendations RecommendationRecord[]
 
   @@index([popularity])
   @@index([provenance], map: "idx_tv_shows_provenance")
@@ -454,4 +457,58 @@ model MediaSimilarity {
   @@unique([sourceId, rank])
   @@index([targetId])
   @@map("media_similarities")
+}
+
+model RecommendationBatch {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  generatedAt      DateTime @default(now()) @map("generated_at") @db.Timestamptz(6)
+  algorithmVersion String   @map("algorithm_version") @db.VarChar(50)
+  weights          Json
+  mood             String?  @db.VarChar(32)
+  status           String   @db.VarChar(32)
+  diversityMode    String   @default("balanced") @map("diversity_mode") @db.VarChar(20)
+  source           String   @default("content_based") @db.VarChar(100)
+  user             User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  records          RecommendationRecord[]
+
+  @@index([userId, generatedAt(sort: Desc), id(sort: Desc)])
+  @@map("recommendation_batches")
+}
+
+model RecommendationRecord {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batchId            String   @map("batch_id") @db.Uuid
+  movieId            String?  @map("movie_id") @db.Uuid
+  tvShowId           String?  @map("tv_show_id") @db.Uuid
+  rank               Int
+  title              String   @db.VarChar(500)
+  posterPath         String?  @map("poster_path") @db.VarChar(255)
+  reason             String
+  semanticSimilarity Float    @map("score_s")
+  preferenceMatch    Float    @map("score_p")
+  moodMatch          Float    @map("score_m")
+  qualitySignal      Float    @map("score_q")
+  noveltyScore       Float    @map("score_n")
+  totalScore         Float    @map("total_score")
+  batch              RecommendationBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  movie              Movie? @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  tvShow             TvShow? @relation(fields: [tvShowId], references: [id], onDelete: Restrict)
+  impressions        RecommendationImpression[]
+
+  @@unique([batchId, rank])
+  @@unique([batchId, movieId])
+  @@unique([batchId, tvShowId])
+  @@map("recommendation_records")
+}
+
+model RecommendationImpression {
+  id               String   @id @db.Uuid
+  recommendationId String   @map("recommendation_id") @db.Uuid
+  shownAt          DateTime @default(now()) @map("shown_at") @db.Timestamptz(6)
+  position         Int
+  recommendation   RecommendationRecord @relation(fields: [recommendationId], references: [id], onDelete: Restrict)
+
+  @@index([recommendationId, shownAt])
+  @@map("recommendation_impressions")
 }
