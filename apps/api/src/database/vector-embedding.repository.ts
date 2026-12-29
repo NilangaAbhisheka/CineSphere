@@ -56,6 +56,7 @@ export interface CurrentMedia {
   genres: string[];
   keywords: string[];
   voteAverage: number | null;
+  voteCount: number | null;
   popularity: number | null;
   released: Date | null;
 }
@@ -511,6 +512,7 @@ export class VectorEmbeddingRepository {
             genres: input.genres,
             keywords: input.keywords,
             voteAverage: row.voteAverage,
+            voteCount: row.voteCount,
             popularity: row.popularity,
             released: 'releaseDate' in row ? row.releaseDate : row.firstAirDate,
             title: {

@@ -1,17 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { DiversityMode, RecommendationScoreBreakdown } from '@cinesphere/shared';
+import type {
+  DiscoveryCategory,
+  DiversityMode,
+  RecommendationScoreBreakdown,
+} from '@cinesphere/shared';
 import type { SimilarityTitle } from '../database/vector-embedding.repository.js';
 import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
 import { MediaRef, VectorRepository } from '../database/vector.repository.js';
 import { AttributePreferences, Mood, scoreCandidate } from './baseline-scoring.js';
 import { diversify, diversityModes, modeWeights } from './diversity.js';
+import { discoveryCategory } from './discovery-category.js';
 import { CandidateService } from './candidate.service.js';
 
 export type ScoredPool =
   | { status: 'NO_POSITIVE_PROFILE'; candidates: [] }
   | {
       status: 'READY';
+      evaluated: number;
       candidates: { title: SimilarityTitle; score: RecommendationScoreBreakdown }[];
     };
 
@@ -27,6 +33,7 @@ export class ScoringService {
   public async rank(
     options: {
       take?: number;
+      category?: DiscoveryCategory;
       mood?: Mood;
       recentRecommendations?: readonly MediaRef[];
       diversity?: { mode: DiversityMode; limit: number };
@@ -41,7 +48,7 @@ export class ScoringService {
       diversity ? diversityModes[diversity.mode].take : options.take,
     );
     if (result.status === 'NO_POSITIVE_PROFILE') return result;
-    if (!result.candidates.length) return { status: 'READY', candidates: [] };
+    if (!result.candidates.length) return { status: 'READY', evaluated: 0, candidates: [] };
     const now = new Date();
     const since = new Date(now.getTime() - 30 * 86400000);
     const { rated, pool, vectors } = await this.vectors.scoringSnapshot(
@@ -54,9 +61,8 @@ export class ScoringService {
     );
     const preferences = new AttributePreferences();
     for (const { item, rating } of rated) preferences.add(item, rating);
-    const candidates = pool.map(({ item, cosine, recentSimilarity }) => ({
-      title: item.title,
-      score: scoreCandidate(
+    const candidates = pool.flatMap(({ item, cosine, recentSimilarity }) => {
+      const score = scoreCandidate(
         item,
         cosine,
         recentSimilarity,
@@ -64,12 +70,15 @@ export class ScoringService {
         weights,
         now,
         options.mood,
-      ),
-    }));
+      );
+      if (options.category && discoveryCategory(item, score) !== options.category) return [];
+      return [{ title: item.title, score }];
+    });
     // Stable sort preserves the exact Stage 5.5 order for equal totals.
     candidates.sort((a, b) => b.score.totalScore - a.score.totalScore);
     return {
       status: 'READY',
+      evaluated: pool.length,
       candidates: diversity
         ? diversify(candidates, vectors, diversity.mode, diversity.limit)
         : candidates,

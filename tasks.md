@@ -6,14 +6,14 @@
 
 ## Project Overview
 
-| Field             | Value                                                                              |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| Project           | CineSphere                                                                         |
-| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform  |
-| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package             |
-| Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                            |
-| Current Milestone | Phase 5 accepted with limitations. Stage 6.1 recommendation diversity in progress. |
-| Last Updated      | 2026-12-29                                                                         |
+| Field             | Value                                                                             |
+| ----------------- | --------------------------------------------------------------------------------- |
+| Project           | CineSphere                                                                        |
+| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
+| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
+| Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
+| Current Milestone | Stage 6.1 implemented locally. Stage 6.2 recommendation feedback is next.         |
+| Last Updated      | 2026-12-29                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (6.1 diversity)
+Phase 6  — Recommendation Intelligence         In progress (6.2 feedback next)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -880,10 +880,10 @@ Limitations include partial library coverage, positive-only signals, neutral moo
 - [x] Implement Balanced diversity mode
 - [x] Implement Experimental diversity mode
 - [x] Apply intra-list diversity within a recommendation batch
-- [ ] Support "Similar to Favourites", "Hidden Gems", "Unexpected Discoveries" categories
-- [ ] Expose diversity mode as a user setting
+- [x] Support "Similar to Favourites", "Hidden Gems", "Unexpected Discoveries" categories
+- [x] Expose diversity mode as a user setting
 
-The API accepts a per-request `diversityMode` and defaults to `balanced`. Unit tests verify distinct selections for all three modes. Isolated pgvector fixtures verify cross-media reranking and preservation of weighted scores. No Phase 6 development batch has been generated. Saved settings and discovery categories remain open.
+The local API supports a saved diversity mode, a per-request override and optional discovery categories. Balanced is the initial default. Unit tests verify distinct selections for all three modes. Isolated pgvector fixtures verify cross-media reranking and preservation of weighted scores. No Phase 6 development batch has been generated. Isolated tests cover preference persistence, category overlap, stable ties, library exclusions and sparse results. Category thresholds remain experimental. UI controls are pending.
 
 ### 6.2 Recommendation Feedback
 

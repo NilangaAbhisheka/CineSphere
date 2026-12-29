@@ -1,5 +1,16 @@
 export type DiversityMode = 'safe' | 'balanced' | 'experimental';
 
+export const discoveryCategories = [
+  'similar_to_favourites',
+  'hidden_gems',
+  'unexpected_discoveries',
+] as const;
+export type DiscoveryCategory = (typeof discoveryCategories)[number];
+
+export interface RecommendationPreference {
+  diversityMode: DiversityMode;
+}
+
 export type RecommendationFeedbackType =
   | 'interested'
   | 'not_interested'
@@ -34,6 +45,8 @@ export interface StoredRecommendation extends RecommendationItemDTO {
 
 export interface RecommendationBatchDTO {
   id: string;
+  category: DiscoveryCategory | null;
+  diversityMode: DiversityMode;
   generatedAt: string;
   algorithmVersion: string;
   status: 'READY' | 'NO_POSITIVE_PROFILE';

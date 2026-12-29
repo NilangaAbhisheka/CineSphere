@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
+import { ConfigService } from '@nestjs/config';
+import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
+import { VectorRepository } from '../database/vector.repository.js';
+import { ScoringService } from '../library/scoring.service.js';
+import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
+import { RecommendationsService } from './recommendations.service.js';
 
 describe('recommendation history constraints', () => {
   const url = process.env.CINESPHERE_E2E_DATABASE_URL || process.env.DATABASE_URL;
@@ -12,6 +18,29 @@ describe('recommendation history constraints', () => {
     expect(row.name).toBe('cinesphere_test');
   });
   afterAll(async () => db.$disconnect());
+
+  it('persists the saved preference across service instances for its owner only', async () => {
+    const userId = randomUUID();
+    const service = (id = userId): RecommendationsService =>
+      new RecommendationsService(
+        db,
+        { getUserId: () => id } as SingleUserBootstrap,
+        {} as ScoringService,
+        new VectorRepository(db),
+        new PipelineTrackingService(db),
+        new ConfigService({ HOSTED_MODE: 'false' }),
+      );
+    try {
+      expect(await service().preference()).toEqual({ diversityMode: 'balanced' });
+      await service().savePreference({ diversityMode: 'experimental' });
+      expect(await service().preference()).toEqual({ diversityMode: 'experimental' });
+      await service().savePreference({ diversityMode: 'safe' });
+      expect(await service().preference()).toEqual({ diversityMode: 'safe' });
+      expect(await service(randomUUID()).preference()).toEqual({ diversityMode: 'balanced' });
+    } finally {
+      await db.systemConfig.deleteMany({ where: { key: 'recommendation_diversity:' + userId } });
+    }
+  });
 
   // Each expected error rolls back its entire fixture, including immutable rows.
   it.each(['update', 'delete', 'impression', 'batch', 'owner', 'score', 'position', 'rank'])(

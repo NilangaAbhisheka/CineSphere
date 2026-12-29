@@ -9,6 +9,7 @@ import {
   EMBEDDING_MODEL_NAME,
   EMBEDDING_MODEL_VERSION,
   EmbeddingInput,
+  DiscoveryCategory,
 } from '@cinesphere/shared';
 import { contentHash } from '../embeddings/canonical-text.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
@@ -52,13 +53,22 @@ describe('exact pgvector similarity', () => {
       hash?: string;
       version?: string;
       stage?: string;
+      gem?: boolean;
+      genre?: { tmdbId: number; name: string };
     } = {},
   ): Promise<string> {
     const id = options.id ?? randomUUID();
     const title = 'Similarity fixture';
     const overview = options.overview ?? 'Synthetic geometry';
     const provenance = options.provenance ?? 'TMDB';
-    const data = { id, tmdbId: ++tmdbId, overview, provenance };
+    const data = {
+      id,
+      tmdbId: ++tmdbId,
+      overview,
+      provenance,
+      ...(options.gem && { voteAverage: 8, voteCount: 250, popularity: 12 }),
+      ...(options.genre && { genres: { connect: { tmdbId: options.genre.tmdbId } } }),
+    };
     if (mediaType === 'MOVIE') {
       await db.movie.create({ data: { ...data, title } });
       movies.push(id);
@@ -66,14 +76,20 @@ describe('exact pgvector similarity', () => {
       await db.tvShow.create({ data: { ...data, name: title } });
       shows.push(id);
     }
+    const revision = options.genre
+      ? (mediaType === 'MOVIE'
+          ? await db.movie.findUniqueOrThrow({ where: { id } })
+          : await db.tvShow.findUniqueOrThrow({ where: { id } })
+        ).metadataRevision
+      : 0;
     const hash = contentHash({
       mediaType,
       mediaId: id,
-      metadataRevision: 0,
+      metadataRevision: revision,
       title,
       overview,
       provenance,
-      genres: [],
+      genres: options.genre ? [options.genre.name] : [],
       keywords: [],
       cast: [],
       originalTitle: null,
@@ -86,7 +102,7 @@ describe('exact pgvector similarity', () => {
        metadata_revision,lifecycle_stage,status,embedding_stale,generated_at)
       VALUES (${mediaType === 'MOVIE' ? id : null}::uuid,${mediaType === 'TV' ? id : null}::uuid,
         ${vector}::vector,${EMBEDDING_MODEL_NAME},${options.version ?? EMBEDDING_MODEL_VERSION},
-        ${EMBEDDING_DIMENSIONS},${options.hash ?? hash},${options.revision ?? 0},
+        ${EMBEDDING_DIMENSIONS},${options.hash ?? hash},${options.revision ?? revision},
         ${options.stage ?? 'ACTIVE'},'COMPLETED',${options.stale ?? false},clock_timestamp())`;
     return id;
   }
@@ -395,6 +411,54 @@ describe('exact pgvector similarity', () => {
       ).rejects.toThrow('STALE_CANDIDATE_POOL');
     } finally {
       await db.user.delete({ where: { id: user.id } });
+    }
+  });
+
+  it('keeps discovery lists distinct, eligible and deterministic even with sparse matches', async () => {
+    const user = await db.user.create({ data: {} });
+    const genre = await db.genre.create({ data: { tmdbId: ++tmdbId, name: 'Synthetic genre' } });
+    try {
+      const anchor = await fixture('MOVIE', 1, 0, { genre, gem: true });
+      await db.userLibraryEntry.create({
+        data: {
+          userId: user.id,
+          mediaType: 'MOVIE',
+          movieId: anchor,
+          status: 'COMPLETED',
+          personalRating: 9,
+        },
+      });
+      const movie = await fixture('MOVIE', 0.8, 0.6);
+      const show = await fixture('TV', 0.8, 0.6);
+      const gem = await fixture('TV', 1, 0, { gem: true });
+      const surprise = await fixture('MOVIE', 0.5, Math.sqrt(0.75), { genre });
+      await fixture('TV', 0.5, Math.sqrt(0.75));
+      await fixture('MOVIE', 1, 0, { stale: true });
+      await fixture('TV', 1, 0, { provenance: 'UNKNOWN' });
+      const owner = { getUserId: () => user.id } as SingleUserBootstrap;
+      const [record] = await repository.embeddings.preferenceSnapshot(user.id);
+      const preferences = {
+        current: async () => ({ positive: record.embedding }),
+      } as unknown as PreferenceService;
+      const scoring = new ScoringService(
+        new CandidateService(preferences, repository, owner),
+        repository,
+        owner,
+        new ConfigService(),
+      );
+      const ids = async (category: DiscoveryCategory): Promise<string[]> =>
+        (
+          await scoring.rank({ category, diversity: { mode: 'balanced', limit: 10 } })
+        ).candidates.map((c) => c.title.mediaId);
+      expect(await ids('hidden_gems')).toEqual([gem]);
+      expect(await ids('unexpected_discoveries')).toEqual([surprise]);
+      expect(await ids('similar_to_favourites')).toEqual([movie, show]);
+      expect(await ids('similar_to_favourites')).toEqual([movie, show]);
+      await db.tvShow.update({ where: { id: gem }, data: { voteCount: 0 } });
+      expect(await ids('hidden_gems')).toEqual([]);
+    } finally {
+      await db.user.delete({ where: { id: user.id } });
+      await db.genre.delete({ where: { tmdbId: genre.tmdbId } });
     }
   });
 

@@ -7,16 +7,39 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { CurrentRecommendations, RecommendationBatchDTO } from '@cinesphere/shared';
-import { GenerateRecommendationsDto, ImpressionDto } from './recommendations.dto.js';
+import type {
+  CurrentRecommendations,
+  RecommendationBatchDTO,
+  RecommendationPreference,
+} from '@cinesphere/shared';
+import {
+  GenerateRecommendationsDto,
+  ImpressionDto,
+  RecommendationPreferenceDto,
+} from './recommendations.dto.js';
 import { RecommendationsService } from './recommendations.service.js';
 
 @ApiTags('Recommendations')
 @Controller('recommendations')
 export class RecommendationsController {
   constructor(private readonly service: RecommendationsService) {}
+
+  @Get('preference')
+  @Header('Cache-Control', 'private, no-store')
+  public preference(): Promise<RecommendationPreference> {
+    return this.service.preference();
+  }
+
+  @Put('preference')
+  @Header('Cache-Control', 'private, no-store')
+  public savePreference(
+    @Body() input: RecommendationPreferenceDto,
+  ): Promise<RecommendationPreference> {
+    return this.service.savePreference(input);
+  }
 
   @Post('generate')
   @Header('Cache-Control', 'private, no-store')

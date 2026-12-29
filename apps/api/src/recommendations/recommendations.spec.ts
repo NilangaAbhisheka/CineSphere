@@ -6,7 +6,11 @@ import type { VectorRepository } from '../database/vector.repository.js';
 import type { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
 import type { ScoringService } from '../library/scoring.service.js';
 import type { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
-import { GenerateRecommendationsDto, ImpressionDto } from './recommendations.dto.js';
+import {
+  GenerateRecommendationsDto,
+  ImpressionDto,
+  RecommendationPreferenceDto,
+} from './recommendations.dto.js';
 import { RecommendationsService } from './recommendations.service.js';
 
 const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
@@ -19,11 +23,23 @@ describe('recommendation request validation', () => {
     { mood: 'other' },
     { diversityMode: 'other' },
     { diversityMode: null },
+    { category: null },
+    { category: 'unknown' },
     { userId: 'other' },
     { score: 1 },
   ])('rejects invalid generation input %#', async (body) => {
     await expect(
       pipe.transform(body, { type: 'body', metatype: GenerateRecommendationsDto }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+  it.each([
+    {},
+    { diversityMode: null },
+    { diversityMode: 'familiar' },
+    { diversityMode: 'balanced', userId: 'other' },
+  ])('rejects invalid preference %#', async (body) => {
+    await expect(
+      pipe.transform(body, { type: 'body', metatype: RecommendationPreferenceDto }),
     ).rejects.toMatchObject({ status: 400 });
   });
   it.each([
@@ -51,6 +67,7 @@ function setup(hosted = false) {
   const batch = { findFirst: jest.fn(), create: jest.fn() };
   const tx = { recommendationBatch: batch, userLibraryEntry: { findFirst: jest.fn() } };
   const db = {
+    systemConfig: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
     recommendationBatch: batch,
     recommendationRecord: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
     recommendationImpression: { createMany: jest.fn(), findFirst: jest.fn() },
@@ -73,12 +90,73 @@ describe('personal recommendation publication', () => {
   it('prevents hosted access before any personal query or run', async () => {
     const { service, db, tracker } = setup(true);
     await expect(service.current()).rejects.toMatchObject({ status: 403 });
+    await expect(service.preference()).rejects.toMatchObject({ status: 403 });
+    await expect(service.savePreference({ diversityMode: 'safe' })).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(db.systemConfig.findUnique).not.toHaveBeenCalled();
+    expect(db.systemConfig.upsert).not.toHaveBeenCalled();
     await expect(service.generate({})).rejects.toMatchObject({ status: 403 });
     await expect(
       service.impression(randomUUID(), { eventId: randomUUID(), position: 1 }),
     ).rejects.toMatchObject({ status: 403 });
     expect(db.recommendationBatch.findFirst).not.toHaveBeenCalled();
     expect(db.recommendationRecord.findFirst).not.toHaveBeenCalled();
+    expect(tracker.startRun).not.toHaveBeenCalled();
+  });
+  it('keeps overrides temporary and returns the historical mode regardless of current settings', async () => {
+    const { service, db, rank, tracker, batch } = setup();
+    db.systemConfig.findUnique.mockResolvedValue({ value: 'experimental' });
+    rank.mockResolvedValue({ status: 'READY', evaluated: 12, candidates: [] });
+    batch.create.mockImplementation(({ data }) => ({
+      ...data,
+      id: randomUUID(),
+      generatedAt: new Date(),
+      records: [],
+    }));
+    const empty = await service.generate({ category: 'hidden_gems' });
+    expect(empty).toMatchObject({
+      category: 'hidden_gems',
+      diversityMode: 'experimental',
+      algorithmVersion: 'discovery-v1',
+      items: [],
+    });
+    expect(rank).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: 'hidden_gems',
+        diversity: { mode: 'experimental', limit: 10 },
+      }),
+    );
+    expect(tracker.completeRun).toHaveBeenCalledWith(
+      expect.any(String),
+      { recordsRead: 12, recordsInserted: 0, recordsSkipped: 12 },
+      expect.anything(),
+    );
+    expect(await service.generate({ diversityMode: 'safe' })).toMatchObject({
+      diversityMode: 'safe',
+      category: null,
+    });
+    expect(db.systemConfig.upsert).not.toHaveBeenCalled();
+    expect(await service.preference()).toEqual({ diversityMode: 'experimental' });
+    batch.findFirst.mockResolvedValue({
+      id: randomUUID(),
+      algorithmVersion: 'baseline-v1',
+      source: 'content_based',
+      generatedAt: new Date(),
+      status: 'READY',
+      diversityMode: 'balanced',
+      records: [],
+    });
+    expect(await service.current()).toMatchObject({
+      algorithmVersion: 'baseline-v1',
+      category: null,
+      diversityMode: 'balanced',
+    });
+  });
+  it('fails closed for corrupt saved settings before starting a run', async () => {
+    const { service, db, tracker } = setup();
+    db.systemConfig.findUnique.mockResolvedValue({ value: 'corrupt' });
+    await expect(service.generate({})).rejects.toMatchObject({ status: 503 });
     expect(tracker.startRun).not.toHaveBeenCalled();
   });
   it.each(['safe', 'balanced', 'experimental'] as const)(
@@ -157,6 +235,7 @@ describe('personal recommendation publication', () => {
     ]);
     rank.mockResolvedValue({
       status: 'READY',
+      evaluated: 2,
       candidates: [
         { title, score },
         { title, score },

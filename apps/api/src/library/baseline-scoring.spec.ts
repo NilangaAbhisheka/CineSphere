@@ -20,6 +20,7 @@ const item: CurrentMedia = {
   genres: ['Comedy'],
   keywords: ['coming of age'],
   voteAverage: 8,
+  voteCount: 100,
   popularity: 50,
   released: now,
 };
@@ -117,7 +118,9 @@ describe('baseline scoring', () => {
         {} as SingleUserBootstrap,
         new ConfigService({ RECOMMENDATION_WEIGHTS: '{"S":1,"P":0,"M":0,"Q":0,"N":0}' }),
       );
-      expect(await scoring.rank()).toEqual(result);
+      expect(await scoring.rank()).toEqual(
+        status === 'READY' ? { ...result, evaluated: 0 } : result,
+      );
     },
   );
 });

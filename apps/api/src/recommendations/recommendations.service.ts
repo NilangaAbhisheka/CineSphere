@@ -8,9 +8,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type {
   CurrentRecommendations,
+  RecommendationPreference,
   RecommendationBatchDTO,
   RecommendationScoreBreakdown,
 } from '@cinesphere/shared';
+import { discoveryCategories } from '@cinesphere/shared';
 import type { Prisma, RecommendationBatch, RecommendationRecord } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
 import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
@@ -33,6 +35,8 @@ function present(
     throw new Error('INVALID_DIVERSITY_MODE');
   return {
     id: batch.id,
+    diversityMode: mode,
+    category: discoveryCategories.find((category) => category === batch.source) ?? null,
     generatedAt: batch.generatedAt.toISOString(),
     algorithmVersion: batch.algorithmVersion,
     status: batch.status,
@@ -99,6 +103,39 @@ export class RecommendationsService {
     return this.owner.getUserId();
   }
 
+  public async preference(): Promise<RecommendationPreference> {
+    const key = 'recommendation_diversity:' + this.localUser();
+    try {
+      const row = await this.db.systemConfig.findUnique({ where: { key } });
+      const diversityMode = row?.value ?? 'balanced';
+      if (
+        diversityMode !== 'balanced' &&
+        diversityMode !== 'safe' &&
+        diversityMode !== 'experimental'
+      )
+        throw new Error('INVALID_DIVERSITY_MODE');
+      return { diversityMode };
+    } catch {
+      throw new ServiceUnavailableException('Recommendation preference unavailable');
+    }
+  }
+
+  public async savePreference({
+    diversityMode,
+  }: RecommendationPreference): Promise<RecommendationPreference> {
+    const key = 'recommendation_diversity:' + this.localUser();
+    try {
+      await this.db.systemConfig.upsert({
+        where: { key },
+        create: { key, value: diversityMode },
+        update: { value: diversityMode },
+      });
+      return { diversityMode };
+    } catch {
+      throw new ServiceUnavailableException('Recommendation preference unavailable');
+    }
+  }
+
   public async current(): Promise<CurrentRecommendations> {
     const userId = this.localUser();
     try {
@@ -116,7 +153,8 @@ export class RecommendationsService {
   public async generate({
     limit = 10,
     mood,
-    diversityMode = 'balanced',
+    diversityMode: override,
+    category,
   }: GenerateRecommendationsDto): Promise<RecommendationBatchDTO> {
     const userId = this.localUser();
     if (this.generating) throw new ConflictException('Generation in progress');
@@ -124,6 +162,7 @@ export class RecommendationsService {
     let runId: string | null = null;
     let failurePhase = 'history';
     try {
+      const diversityMode = override ?? (await this.preference()).diversityMode;
       runId = await this.tracker.startRun({
         pipelineName: PIPELINE_NAMES.RECOMMENDATIONS,
         triggerType: 'MANUAL',
@@ -137,6 +176,7 @@ export class RecommendationsService {
       const weights = modeWeights(this.config.get<string>('RECOMMENDATION_WEIGHTS'), diversityMode);
       failurePhase = 'ranking';
       const ranked = await this.scoring.rank({
+        category,
         diversity: { mode: diversityMode, limit },
         mood,
         recentRecommendations: recent.map((r) => ({
@@ -152,7 +192,8 @@ export class RecommendationsService {
           const batch = await tx.recommendationBatch.create({
             data: {
               userId,
-              algorithmVersion: 'diversity-v1',
+              algorithmVersion: category ? 'discovery-v1' : 'diversity-v1',
+              source: category ?? 'content_based',
               diversityMode,
               weights,
               mood,
@@ -161,12 +202,13 @@ export class RecommendationsService {
             },
             include: orderedRecords,
           });
+          const evaluated = ranked.status === 'READY' ? ranked.evaluated : 0;
           await this.tracker.completeRun(
             runId,
             {
-              recordsRead: ranked.candidates.length,
+              recordsRead: evaluated,
               recordsInserted: rows.length,
-              recordsSkipped: ranked.candidates.length - rows.length,
+              recordsSkipped: evaluated - rows.length,
             },
             tx,
           );

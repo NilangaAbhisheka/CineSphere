@@ -404,7 +404,7 @@ The profile is a weighted mean, so the query ranks the full eligible set with pg
 | Balanced        | Default weights as above.                                                       |
 | Experimental    | Increased novelty weight. Broader candidate pool. Wider diversity within batch. |
 
-New `diversity-v1` batches use these experimental settings. The request field `diversityMode` defaults to `balanced`. Multiply the configured semantic and novelty weights by the factors below and normalize all five weights to sum to one. Balanced uses the original weights unchanged.
+Both `diversity-v1` and `discovery-v1` use these experimental settings. An explicit `diversityMode` overrides the saved preference for one request. The initial default is `balanced`. Multiply the configured semantic and novelty weights by the factors below and normalize all five weights to sum to one. Balanced uses the original weights unchanged.
 
 | Mode         | Pool limit | S factor | N factor | Relevance λ |
 | ------------ | ---------: | -------: | -------: | ----------: |
@@ -413,6 +413,14 @@ New `diversity-v1` batches use these experimental settings. The request field `d
 | experimental |        200 |     0.75 |        2 |        0.65 |
 
 After scoring, greedy maximal marginal relevance keeps the highest-scoring title first. Each subsequent selection maximizes `λ × totalScore − (1 − λ) × redundancy`. Redundancy is the maximum cosine similarity to any selected title, clamped to [0, 1]. Vectors come from the same read-only scoring snapshot. Ties preserve the original scoring order. Selection ends at the requested limit or pool exhaustion. Stored ranks reflect selection order and stored scores remain the weighted totals.
+
+An optional category filters the scored pool before diversification. The first matching rule wins for each candidate in a given snapshot. These experimental thresholds use the existing semantic (S), preference (P) and novelty (N) scores.
+
+1. Hidden Gems requires S ≥ 0.35, TMDB average ≥ 7 from at least 100 votes and known popularity in [0, 50).
+2. Similar to Favourites requires S ≥ 0.60 against the positive profile.
+3. Unexpected Discoveries requires 0.35 ≤ S < 0.60, P > 0.50 and N ≥ 0.40.
+
+A sparse category returns fewer items without fallback. Omitting the category includes unclassified candidates too. The standard eligibility checks and library exclusions apply throughout.
 
 The Phase 5 baseline produced an all-TV list. Semantic diversification can reduce repeated themes but imposes no movie or TV quotas. Existing `baseline-v1` batches keep their original ranks and scores.
 
