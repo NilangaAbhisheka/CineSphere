@@ -46,8 +46,9 @@
 | `PipelineRun`              | Operational execution history for batch pipelines & imports (`pipeline_runs`).                        | Implemented (Pre-5.1)   |
 | `MediaEmbedding`           | Semantic embedding vector for a media item (pgvector).                                                | Implemented (Phase 5)   |
 | `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Deployed (Stage 5.3)    |
-| `ClusterAssignment`        | HDBSCAN cluster assignment and UMAP 2D coordinates.                                                   | Planned (Phase 8)       |
-| `Cluster`                  | Cluster metadata (label, description, colour).                                                        | Planned (Phase 8)       |
+| `ClusterVersion`           | Published HDBSCAN input, configuration and counts.                                                    | Isolated DB tested      |
+| `ClusterAssignment`        | Versioned memberships, including explicit noise.                                                      | Isolated DB tested      |
+| `Cluster`                  | Version-local number, label, description and representatives.                                         | Isolated DB tested      |
 | `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Implemented             |
 | `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Implemented             |
 | `RecommendationImpression` | One confirmed display event.                                                                          | Implemented             |
@@ -617,47 +618,13 @@ The cache describes the last committed refresh. Readers must check both endpoint
 
 ### 3.18 ClusterAssignment
 
-**Purpose:** HDBSCAN cluster assignment and UMAP 2D coordinates for visualization.
-
-| Field | Type | Notes |
-
-| ------------ | ----------------------------- | --------------------------------------- |
-
-| `id` | `UUID` PK | |
-
-| `mediaId` | `UUID` FK → `Media.id` UNIQUE | |
-
-| `clusterId` | `UUID` FK → `Cluster.id` | Nullable if HDBSCAN marks as noise (-1) |
-
-| `umapX` | `FLOAT` | 2D visualization coordinate only |
-
-| `umapY` | `FLOAT` | 2D visualization coordinate only |
-
-| `computedAt` | `TIMESTAMPTZ` | |
-
-> **Critical constraint:** `umapX` and `umapY` are visualization coordinates only. They must never be used for similarity search, nearest-neighbour computation, or clustering. The original embedding in `MediaEmbedding` is the semantic source of truth.
-
----
+Migration `20270101000000_universe_clusters` adds three empty tables. Development deployment is pending. Each `cluster_assignments` row identifies one embedding and a unique typed title within one run. It snapshots the UUIDs, metadata revision and content hash without restricting deletion or replacement of live vectors. Match these values against current eligible media before reusing historical membership. Strength is in [0, 1]. Noise has a null cluster number and zero strength.
 
 ### 3.19 Cluster
 
-**Purpose:** Metadata for a HDBSCAN-identified cluster of media items.
+`cluster_versions` uses the successful pipeline run UUID as its primary key and records publication time, input SHA-256, configuration (including model revision, worker libraries and label policy), recipe digest and inventory, group and noise counts. The input and recipe digest pair is unique. Read the latest committed version by descending publication time then run ID.
 
-| Field | Type | Notes |
-
-| ------------- | -------------- | ----------------------------------------------------- |
-
-| `id` | `UUID` PK | |
-
-| `label` | `VARCHAR(200)` | Human-readable cluster label |
-
-| `description` | `TEXT` | Cluster description (keyword-derived or LLM-assisted) |
-
-| `colour` | `VARCHAR(7)` | Hex colour for visualization |
-
-| `itemCount` | `INTEGER` | Cached count of items in cluster |
-
-| `computedAt` | `TIMESTAMPTZ` | When this cluster was generated |
+`clusters` stores numbered groups within a version with size, label, description and ordered representative embedding UUIDs. A composite foreign key prevents cross-version membership. Future projections should key off the version and embedding UUID separately from semantic vectors.
 
 ---
 
@@ -1030,36 +997,23 @@ erDiagram
 
 
 
+    ClusterVersion {
+        uuid runId PK, FK
+        string inputSha256
+        json config
+    }
     ClusterAssignment {
-
-        uuid id PK
-
-        uuid mediaId FK
-
-        uuid clusterId FK
-
-        float umapX
-
-        float umapY
-
+        uuid runId PK, FK
+        uuid embeddingId PK
+        uuid mediaId
+        int clusterNumber FK
+        float strength
     }
-
-
-
     Cluster {
-
-        uuid id PK
-
+        uuid runId PK, FK
+        int number PK
         string label
-
-        string colour
-
-        int itemCount
-
     }
-
-
-
     RecommendationBatch {
         uuid id PK
         uuid userId FK
@@ -1188,7 +1142,9 @@ erDiagram
 
     Media ||--o{ MediaSimilarity : "source of"
 
-    Media ||--o| ClusterAssignment : "placed in"
+    PipelineRun ||--o| ClusterVersion : "publishes"
+    ClusterVersion ||--o{ Cluster : "defines"
+    ClusterVersion ||--o{ ClusterAssignment : "records"
 
 
 
@@ -1220,7 +1176,7 @@ erDiagram
 
 
 
-    ClusterAssignment }o--|| Cluster : "belongs to"
+    ClusterAssignment }o--o| Cluster : "belongs to"
 
     MediaSimilarity }o--|| Media : "target"
 
@@ -1337,4 +1293,4 @@ Operational telemetry and BI reporting are strictly isolated from personal libra
 
 ## Phase 8 persistence boundary
 
-Cluster and projection tables remain planned. Their versioning, ownership and indexes must be decided during 8.1/8.2; the earlier entity sketches are proposals. Keep projection coordinates separate from semantic vectors. See the [handover](HANDOVER.md).
+Versioned clustering is defined in sections 3.18 and 3.19. Projection tables remain planned for 8.2. Keep projection coordinates separate from semantic vectors. See the [handover](HANDOVER.md).

@@ -79,6 +79,7 @@ function output(change: Record<string, unknown> = {}, row = 2): string {
       clusterId: id,
       size: 2,
       label: 'test',
+      description: 'Test terms',
       representativeIds: id === 1 ? ['0', '1'] : ['2', '3'],
     })),
     ...items.map(({ embeddingId }, i) => ({
@@ -99,6 +100,8 @@ function output(change: Record<string, unknown> = {}, row = 2): string {
         modelVersion: EMBEDDING_MODEL_VERSION,
       },
       metric: 'euclidean',
+      sklearnVersion: '1.9.1',
+      numpyVersion: '2.5.5',
       selection: 'eom',
       inputSha256: 'b'.repeat(64),
       clusterCount: 2,
@@ -154,6 +157,9 @@ it.each([
   [0, { size: 3 }],
   [1, { representativeIds: ['0', '1'] }],
   [6, { noise: false }],
+  [6, { strength: 0.1 }],
+  [0, { description: '' }],
+  [7, { numpyVersion: null }],
   [7, { config: {} }],
   [7, { noiseCount: 0 }],
 ] as const)('rejects inconsistent worker output at %i', (i, change) => {

@@ -90,7 +90,7 @@ Phases 1–5 are complete for the approved scope. Phase 6 is complete with the l
 
 **Phase 8.1 is underway.** The [read-only operator](ARCHITECTURE.md#movie-universe-clustering) evaluated 13 distinct settings over 1,999 eligible embeddings. See [catalogue results](PROJECT_PLAN.md#81-clustering-evaluation) for the recommendation and limitations.
 
-1. **8.1 Clustering** — G (5/2) is recommended for versioned persistence. Preserve all 1,255 noise points if the inventory and results still match. Keep group identity independent of generated labels. Review any required migration separately.
+1. **8.1 Clustering** — G (5/2) is approved. The [publication command](ARCHITECTURE.md#movie-universe-clustering) and schema passed isolated tests. Development migration and publication still need approval. Preserve all 1,255 noise points if the inventory and results still match. Keep group identity independent of generated labels. Review any required migration separately.
 2. **8.2 Projection** — compute reproducible UMAP 2D coordinates, store them separately from embeddings, evaluate layout stability and define handling for new titles. Coordinates never affect recommendation scores.
 3. **8.3 API** — expose planned `GET /api/universe/items`, `GET /api/universe/clusters` and `GET /api/universe/item/:id/neighbours` with bounded filtering or viewport/pagination and local library overlays.
 4. **8.4 Visualization** — use PixiJS for pan/zoom, previews, detail panels, search and genre/type/cluster filters. Measure performance against the 10,000-point target.

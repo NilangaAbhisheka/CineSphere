@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8.1 has an [offline clustering CLI](docs/ARCHITECTURE.md#movie-universe-clustering). Catalogue evaluation favours HDBSCAN 5/2. Persistence and the map remain pending. See [the handover](docs/HANDOVER.md).
+**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8.1 has an [offline clustering CLI](docs/ARCHITECTURE.md#movie-universe-clustering). Configuration G (5/2) is approved. Versioned persistence is tested on isolated PostgreSQL. Development publication and the map remain pending. See [the handover](docs/HANDOVER.md).
 
 **What exists & is verified:**
 

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import * as clustering from '../scripts/evaluate-clustering.js';
+import { publishClusters } from '../scripts/persist-clustering.js';
 import { ConfigService } from '@nestjs/config';
 import { CandidateService } from '../library/candidate.service.js';
 import { PreferenceService } from '../library/preference.service.js';
@@ -106,6 +108,116 @@ describe('exact pgvector similarity', () => {
         ${options.stage ?? 'ACTIVE'},'COMPLETED',${options.stale ?? false},clock_timestamp())`;
     return id;
   }
+
+  it('publishes complete versioned G assignments atomically on the isolated target', async () => {
+    for (let i = 0; i < 30; i++)
+      await fixture(i % 2 ? 'TV' : 'MOVIE', i < 15 ? 1 : 0, i < 15 ? 0 : 1);
+    const identity = await db.checkConnection();
+    const oid = String(identity.databaseOid);
+    const system = String(identity.systemIdentifier);
+    const snapshot = () => repository.clusteringSnapshot(oid, system, 'cinesphere_test');
+    const first = await snapshot();
+    let digest = 'a'.repeat(64);
+    const worker = jest.spyOn(clustering, 'fit').mockImplementation((_, items, size, samples) => {
+      expect([size, samples]).toEqual([5, 2]);
+      const lines = [
+        {
+          type: 'cluster',
+          clusterId: 1,
+          label: 'one',
+          description: 'fixture',
+          size: 5,
+          representativeIds: items.slice(0, 5).map((x) => x.embeddingId),
+        },
+        ...items.map(({ embeddingId }, i) => ({
+          type: 'assignment',
+          embeddingId,
+          clusterId: i < 5 ? 1 : null,
+          noise: i >= 5,
+          strength: i < 5 ? 0.9 : 0,
+        })),
+        {
+          type: 'summary',
+          config: clustering.header(items.length, size, samples),
+          inputSha256: digest,
+          sklearnVersion: 'fixture',
+          numpyVersion: 'fixture',
+          metric: 'euclidean',
+          selection: 'eom',
+          clusterCount: 1,
+          noiseCount: items.length - 5,
+          minSize: 5,
+          medianSize: 5,
+          maxSize: 5,
+        },
+      ];
+      return clustering.reconcile(
+        lines.map((x) => JSON.stringify(x)).join('\n'),
+        items,
+        size,
+        samples,
+      );
+    });
+    const publish = (expected = digest) =>
+      publishClusters(db, 'cinesphere_test', oid, system, 'fixture', expected);
+    const ids: string[] = [];
+    const where = { inputSha256: { in: [digest, 'b'.repeat(64)] } };
+    try {
+      await expect(publish('0'.repeat(64))).rejects.toThrow('CLUSTER_DIGEST_MISMATCH');
+      const saved = await publish();
+      ids.push(saved.runId);
+      expect(saved).toMatchObject({ groupCount: 1, itemCount: 30, noiseCount: 25 });
+      const runId = saved.runId;
+      const read = () =>
+        db.clusterVersion.findUniqueOrThrow({
+          where: { runId },
+          include: { clusters: true, assignments: { orderBy: { embeddingId: 'asc' } }, run: true },
+        });
+      const original = await read();
+      expect(original.run).toMatchObject({
+        recordsRead: 30,
+        recordsInserted: 30,
+        status: 'SUCCEEDED',
+      });
+      expect(original.clusters[0].representativeIds).toEqual(
+        first.slice(0, 5).map((i) => i.embeddingId),
+      );
+      expect(original.assignments.map((a) => a.embeddingId)).toEqual(
+        first.map((i) => i.embeddingId),
+      );
+      expect(
+        original.assignments.filter((a) => a.clusterNumber === null && a.strength === 0),
+      ).toHaveLength(25);
+      await expect(publish()).rejects.toMatchObject({ code: 'P2002' });
+      await fixture('MOVIE', 1, 0);
+      await expect(repository.withCurrentClusterInput(first, async () => true)).rejects.toThrow(
+        'STALE_CLUSTER_INPUT',
+      );
+      digest = 'b'.repeat(64);
+      const finish = jest
+        .spyOn(PipelineTrackingService.prototype, 'completeRun')
+        .mockRejectedValueOnce(new Error('rollback'));
+      await expect(publish()).rejects.toThrow('rollback');
+      finish.mockRestore();
+      expect(await db.clusterVersion.count({ where })).toBe(1);
+      const second = await publish();
+      ids.push(second.runId);
+      expect(second.itemCount).toBe(31);
+      expect(await read()).toEqual(original);
+      await expect(
+        db.clusterAssignment.update({
+          where: { runId_embeddingId: { runId, embeddingId: first[0].embeddingId } },
+          data: { clusterNumber: 2 },
+        }),
+      ).rejects.toMatchObject({ code: 'P2003' });
+    } finally {
+      worker.mockRestore();
+      const runId = { in: ids };
+      await db.clusterAssignment.deleteMany({ where: { runId } });
+      await db.cluster.deleteMany({ where: { runId } });
+      await db.clusterVersion.deleteMany({ where: { runId } });
+    }
+  });
 
   const stored = async (): Promise<unknown[]> => db.$queryRaw`
     SELECT source_id AS source, target_id AS target, rank, cosine_similarity AS score

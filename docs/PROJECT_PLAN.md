@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 refinement evaluated. Configuration G recommended for persistence.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 refinement evaluated. Configuration G approved. Versioned persistence tested in isolation.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -324,9 +324,9 @@ The refinement run repeated A on the same inventory digest and reproduced the gr
 | L   | 10/2     |     32 |      679 |   33.97% |     10–134 |  0.414 |   0.264 |
 | M   | 10/3     |     23 |      497 |   24.86% |      10–95 |  0.438 |   0.269 |
 
-Recommend G for the first versioned result. It covered 433 more titles than A and had the largest within-minus-between cosine gap. Its median group contained eight titles, and 49 groups included both movies and TV. Configuration I concentrated 1,192 of 1,202 assigned titles in one group. G still leaves 1,255 noise points. Retain them explicitly without forced membership.
+G was approved for the first versioned result. It covered 433 more titles than A and had the largest within-minus-between cosine gap. Its median group contained eight titles, and 49 groups included both movies and TV. Configuration I concentrated 1,192 of 1,202 assigned titles in one group. G still leaves 1,255 noise points. Retain them explicitly without forced membership.
 
-All 80 G display labels were distinct after qualification. Representative checks found recognizable Spider-Man and Bourne groups, but the Wall Street label also covered Psycho and Bates Motel. Small groups can reflect franchises or title wording. Pairwise metrics exclude noise and cannot establish the quality of every label. No configuration has been persisted.
+All 80 G display labels were distinct after qualification. Representative checks found recognizable Spider-Man and Bourne groups, but the Wall Street label also covered Psycho and Bates Motel. Small groups can reflect franchises or title wording. Pairwise metrics exclude noise and cannot establish the quality of every label. Only synthetic fixtures have been persisted on isolated PostgreSQL. Development deployment and publication remain pending.
 
 ## 8. Dependencies Between Phases
 

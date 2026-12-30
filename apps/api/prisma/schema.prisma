@@ -376,6 +376,7 @@ enum PipelineTriggerType {
 }
 
 model PipelineRun {
+  clusterVersion      ClusterVersion?
   generatedEmbeddings MediaEmbedding[]
   id                  String              @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
   pipelineName        String              @map("pipeline_name") @db.VarChar(80)
@@ -555,4 +556,54 @@ model TasteProfileSnapshot {
 
   @@unique([userId, snapshotDay])
   @@map("taste_profile_snapshots")
+}
+
+model ClusterVersion {
+  runId       String              @id @map("run_id") @db.Uuid
+  run         PipelineRun         @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  publishedAt DateTime            @default(dbgenerated("clock_timestamp()")) @map("published_at") @db.Timestamptz(6)
+  inputSha256 String              @map("input_sha256") @db.Char(64)
+  recipe      String
+  config      Json
+  itemCount   Int                 @map("item_count")
+  groupCount  Int                 @map("group_count")
+  noiseCount  Int                 @map("noise_count")
+  clusters    Cluster[]
+  assignments ClusterAssignment[]
+
+  @@unique([inputSha256, recipe])
+  @@map("cluster_versions")
+}
+
+model Cluster {
+  runId             String              @map("run_id") @db.Uuid
+  version           ClusterVersion      @relation(fields: [runId], references: [runId], onDelete: Restrict, onUpdate: NoAction)
+  number            Int
+  label             String
+  description       String
+  size              Int
+  representativeIds String[]            @map("representative_ids") @db.Uuid
+  members           ClusterAssignment[]
+
+  @@id([runId, number])
+  @@map("clusters")
+}
+
+// Snapshot identifiers survive catalogue deletion or vector replacement.
+model ClusterAssignment {
+  runId            String         @map("run_id") @db.Uuid
+  version          ClusterVersion @relation(fields: [runId], references: [runId], onDelete: Restrict, onUpdate: NoAction)
+  embeddingId      String         @map("embedding_id") @db.Uuid
+  mediaType        MediaType      @map("media_type")
+  mediaId          String         @map("media_id") @db.Uuid
+  metadataRevision Int            @map("metadata_revision")
+  contentHash      String         @map("content_hash") @db.Char(64)
+  clusterNumber    Int?           @map("cluster_number")
+  cluster          Cluster?       @relation(fields: [runId, clusterNumber], references: [runId, number], onDelete: Restrict, onUpdate: NoAction)
+  strength         Float
+
+  @@id([runId, embeddingId])
+  @@unique([runId, mediaType, mediaId])
+  @@index([runId, clusterNumber])
+  @@map("cluster_assignments")
 }

@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 8 — Movie Universe**                                                      |
-| Current Milestone | 8.1 refinement evaluated. G (5/2) recommended. Persistence pending.               |
+| Current Milestone | 8.1 G approved. Persistence tested in isolation. Deployment pending.              |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -1027,8 +1027,9 @@ Phase 6 implementation is complete with these limitations. No additional generat
 
 - [x] Implement HDBSCAN clustering on high-dimensional embeddings (`ml/clustering/`)
 - [x] Compare six configurations on one read-only inventory. See [results](docs/PROJECT_PLAN.md#81-clustering-evaluation).
-- [x] Evaluate seven refinements against A. Recommend G (5/2) with 80 clusters and 37.22% coverage.
-- [ ] Store cluster assignments in the database
+- [x] Evaluate seven refinements against A. Approved G (5/2) with 80 clusters and 37.22% coverage.
+- [x] Store versioned clusters, representatives and noise assignments atomically (isolated PostgreSQL)
+- [ ] Approve and deploy the cluster migration, then publish and reconcile G on development
 - [x] Generate keyword and genre labels offline with a neutral fallback
 - [x] Generate descriptive term counts and representative embedding IDs offline
 

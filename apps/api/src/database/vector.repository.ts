@@ -8,6 +8,7 @@ import {
 } from '@cinesphere/shared';
 import { Prisma } from '@prisma/client';
 import { isUUID } from 'class-validator';
+import { isDeepStrictEqual } from 'node:util';
 import {
   CurrentMedia,
   SimilarityTitle,
@@ -247,36 +248,60 @@ export class VectorRepository {
   }
 
   /** Validate identity and materialize the entire input before starting offline fits. */
-  public async clusteringSnapshot(oid: string, system: string): Promise<ClusteringItem[]> {
+  public async clusteringSnapshot(
+    oid: string,
+    system: string,
+    database: 'cinesphere' | 'cinesphere_test' = 'cinesphere',
+  ): Promise<ClusteringItem[]> {
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         const [identity] = await tx.$queryRaw<{ ok: boolean }[]>`
-        SELECT current_database() = 'cinesphere' AND current_user = 'cinesphere_user'
+        SELECT current_database() = ${database} AND current_user = 'cinesphere_user'
           AND session_user = current_user AND NOT pg_is_in_recovery()
           AND current_setting('transaction_read_only') = 'on'
           AND (SELECT oid::text FROM pg_catalog.pg_database WHERE datname=current_database()) = ${oid}
           AND (SELECT system_identifier::text FROM pg_catalog.pg_control_system()) = ${system} AS ok`;
         if (identity?.ok !== true) throw new Error('CLUSTER_TARGET_MISMATCH');
-        const media = await this.embeddings.currentMedia(tx);
-        if (media.length < 30 || media.length > 10000) throw new Error('CLUSTER_GRID_SIZE');
-        const items: ClusteringItem[] = [];
-        for (let i = 0; i < media.length; i += 512) {
-          const page = media.slice(i, i + 512);
-          const rows = await tx.$queryRaw<{ id: string; value: string }[]>`
-          SELECT id, embedding::text AS value FROM media_embeddings
-          WHERE id = ANY(${page.map((m) => m.title.embeddingId)}::uuid[])`;
-          const vectors = new Map(rows.map((row) => [row.id, this.deserializeVector(row.value)]));
-          for (const { title, displayTitle, genres, keywords } of page) {
-            const embedding = vectors.get(title.embeddingId);
-            if (embedding?.length !== EMBEDDING_DIMENSIONS)
-              throw new Error('INVALID_CLUSTER_VECTOR');
-            items.push({ ...title, title: displayTitle, genres, keywords, embedding });
-          }
-        }
-        return items;
+        return this.clusterItems(tx);
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60000 },
+    );
+  }
+
+  private async clusterItems(tx: Prisma.TransactionClient): Promise<ClusteringItem[]> {
+    const media = await this.embeddings.currentMedia(tx);
+    if (media.length < 30 || media.length > 10000) throw new Error('CLUSTER_GRID_SIZE');
+    const items: ClusteringItem[] = [];
+    for (let i = 0; i < media.length; i += 512) {
+      const page = media.slice(i, i + 512);
+      const rows = await tx.$queryRaw<{ id: string; value: string }[]>`
+          SELECT id, embedding::text AS value FROM media_embeddings
+          WHERE id = ANY(${page.map((m) => m.title.embeddingId)}::uuid[])`;
+      const vectors = new Map(rows.map((row) => [row.id, this.deserializeVector(row.value)]));
+      for (const { title, displayTitle, genres, keywords } of page) {
+        const embedding = vectors.get(title.embeddingId);
+        if (embedding?.length !== EMBEDDING_DIMENSIONS) throw new Error('INVALID_CLUSTER_VECTOR');
+        items.push({ ...title, title: displayTitle, genres, keywords, embedding });
+      }
+    }
+    return items;
+  }
+
+  public async withCurrentClusterInput<T>(
+    items: ClusteringItem[],
+    publish: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        // Only fence publication. Never hold locks across the Python fit.
+        await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
+        await tx.$executeRaw`LOCK TABLE movies, tv_shows, embedding_coordination, media_embeddings IN SHARE MODE`;
+        if (!isDeepStrictEqual(await this.clusterItems(tx), items))
+          throw new Error('STALE_CLUSTER_INPUT');
+        return publish(tx);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 60000 },
     );
   }
 

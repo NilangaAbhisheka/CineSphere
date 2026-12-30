@@ -40,7 +40,7 @@ export function checkTarget(args: string[], env: NodeJS.ProcessEnv): void {
     throw new Error('CLUSTER_TARGET_MISMATCH');
 }
 
-function header(count: number, minClusterSize: number, minSamples: number) {
+export function header(count: number, minClusterSize: number, minSamples: number) {
   return {
     version: 'clustering-v1',
     modelName: EMBEDDING_MODEL_NAME,
@@ -88,6 +88,10 @@ export function reconcile(
       typeof last.inputSha256 === 'string' &&
       /^[a-f0-9]{64}$/.test(last.inputSha256) &&
       last.metric === 'euclidean' &&
+      typeof last.sklearnVersion === 'string' &&
+      last.sklearnVersion.trim() &&
+      typeof last.numpyVersion === 'string' &&
+      last.numpyVersion.trim() &&
       last.selection === 'eom',
   );
   const clusters = records.splice(0, records.length - items.length);
@@ -95,7 +99,7 @@ export function reconcile(
   const groups = clusters.map(() => new Map<string, ClusteringItem>());
   let noise = 0,
     strength = 0;
-  records.forEach((a, i) => {
+  const assignments = records.map((a, i) => {
     check(
       a.type === 'assignment' &&
         a.embeddingId === items[i].embeddingId &&
@@ -104,9 +108,9 @@ export function reconcile(
         a.strength <= 1,
     );
     if (a.clusterId === null) {
-      check(a.noise === true);
+      check(a.noise === true && a.strength === 0);
       noise++;
-      return;
+      return { clusterNumber: null, strength: a.strength };
     }
     check(
       a.noise === false &&
@@ -116,6 +120,7 @@ export function reconcile(
     );
     groups[a.clusterId - 1].set(items[i].embeddingId, items[i]);
     strength += a.strength;
+    return { clusterNumber: a.clusterId, strength: a.strength };
   });
   check(noise === last.noiseCount);
   let within = 0,
@@ -129,6 +134,8 @@ export function reconcile(
         members.size >= minClusterSize &&
         typeof c.label === 'string' &&
         c.label.trim() &&
+        typeof c.description === 'string' &&
+        c.description.trim() &&
         Array.isArray(c.representativeIds) &&
         c.representativeIds.length === Math.min(5, members.size) &&
         new Set(c.representativeIds).size === c.representativeIds.length,
@@ -147,6 +154,8 @@ export function reconcile(
       id: i + 1,
       size: members.size,
       label: c.label,
+      description: c.description,
+      representativeIds: c.representativeIds as string[],
       withinCosine: stats.total / stats.count,
       movies: group.filter((m) => m.mediaType === 'MOVIE').length,
       titles,
@@ -183,10 +192,43 @@ export function reconcile(
     max: sizes[k - 1] ?? null,
     min: sizes[0] ?? null,
     meanStrength: count ? strength / (items.length - noise) : null,
+    assignments,
     withinCosine: count ? within / count : null,
     betweenCosine: all.count > count ? (all.total - within) / (all.count - count) : null,
     details,
   };
+}
+
+export function fit(
+  python: string,
+  items: ClusteringItem[],
+  size: number,
+  samples: number,
+  body = serialize(items),
+): ReturnType<typeof reconcile> {
+  const child = spawnSync(
+    python,
+    ['-B', resolve(__dirname, '../../../../ml/scripts/cluster_catalogue.py')],
+    {
+      env: {
+        SystemRoot: process.env.SystemRoot,
+        OPENBLAS_NUM_THREADS: '1',
+        OMP_NUM_THREADS: '1',
+        MKL_NUM_THREADS: '1',
+      },
+      windowsHide: true,
+      timeout: 300000,
+      maxBuffer: 16 * 1024 * 1024,
+      encoding: 'utf8',
+      input: JSON.stringify(header(items.length, size, samples)) + '\n' + body,
+    },
+  );
+  if (child.error || child.status !== 0) throw new Error('CLUSTER_WORKER_FAILED');
+  return reconcile(child.stdout, items, size, samples);
+}
+
+function serialize(items: ClusteringItem[]): string {
+  return items.map((item) => JSON.stringify(item)).join('\n') + '\n';
 }
 
 async function evaluate(args: string[]): Promise<void> {
@@ -196,32 +238,22 @@ async function evaluate(args: string[]): Promise<void> {
   const items = await new VectorRepository(db)
     .clusteringSnapshot(oid, system)
     .finally(() => db.$disconnect());
-  const body = items.map((item) => JSON.stringify(item)).join('\n') + '\n';
-  const results: ReturnType<typeof reconcile>[] = [];
+  const body = serialize(items);
+  const results: Omit<ReturnType<typeof reconcile>, 'assignments'>[] = [];
   for (const [size, samples] of evaluationGrid(args[3] === '--refine')) {
     const started = Date.now();
-    const child = spawnSync(
-      python,
-      ['-B', resolve(__dirname, '../../../../ml/scripts/cluster_catalogue.py')],
-      {
-        env: {
-          SystemRoot: process.env.SystemRoot,
-          OPENBLAS_NUM_THREADS: '1',
-          OMP_NUM_THREADS: '1',
-          MKL_NUM_THREADS: '1',
-        },
-        windowsHide: true,
-        timeout: 300000,
-        maxBuffer: 16 * 1024 * 1024,
-        encoding: 'utf8',
-        input: JSON.stringify(header(items.length, size, samples)) + '\n' + body,
-      },
-    );
-    if (child.error || child.status !== 0) throw new Error('CLUSTER_WORKER_FAILED');
-    const result = reconcile(child.stdout, items, size, samples);
+    const { assignments, ...result } = fit(python, items, size, samples, body);
     if (results.length) check(result.inputSha256 === results[0].inputSha256);
     results.push(result);
-    console.error('Verified fit', size, samples, Date.now() - started, 'ms');
+    console.error(
+      'Verified fit',
+      size,
+      samples,
+      assignments.length,
+      'items',
+      Date.now() - started,
+      'ms',
+    );
   }
   console.log(
     JSON.stringify({

@@ -1,4 +1,5 @@
 export const PIPELINE_NAMES = {
+  CLUSTERING: 'cluster_catalogue',
   RECOMMENDATIONS: 'generate_recommendations',
   SIMILARITY_REFRESH: 'refresh_similarities',
   CATALOGUE_SYNC: 'sync_catalogue',
@@ -7,6 +8,7 @@ export const PIPELINE_NAMES = {
 } as const;
 
 export const PIPELINE_ERROR_CODES = {
+  CLUSTERING_FAILED: 'CLUSTERING_FAILED',
   SIMILARITY_REFRESH_FAILED: 'SIMILARITY_REFRESH_FAILED',
   CATALOGUE_SYNC_FAILED: 'CATALOGUE_SYNC_FAILED',
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
@@ -67,6 +69,8 @@ export const ALLOWED_METADATA_KEYS = [
 ] as const;
 
 export const SAFE_ERROR_SUMMARIES: Readonly<Record<string, string>> = {
+  [PIPELINE_ERROR_CODES.CLUSTERING_FAILED]:
+    'Cluster publication failed. Check the input and run history.',
   [PIPELINE_ERROR_CODES.SIMILARITY_REFRESH_FAILED]:
     'Similarity refresh did not complete. Check the committed run before retrying.',
   [PIPELINE_ERROR_CODES.CATALOGUE_SYNC_FAILED]:
