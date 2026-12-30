@@ -1,3 +1,4 @@
+import { TasteEvolutionService } from './taste-evolution.service.js';
 import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
@@ -143,5 +144,36 @@ describe('taste profile snapshot', () => {
         { timeout: 20000 },
       ),
     ).rejects.toBe(rollback);
+  });
+
+  it('captures only once across concurrent starts and keeps older owner evidence intact', async () => {
+    const { id } = await db.user.create({ data: {} });
+    const service = new TasteEvolutionService(
+      db,
+      { getUserId: () => id } as SingleUserBootstrap,
+      new ConfigService({ HOSTED_MODE: 'false', TASTE_SNAPSHOTS_ENABLED: 'true' }),
+    );
+    try {
+      const old = new Date('2020-01-01T00:00:00Z');
+      await db.tasteProfileSnapshot.create({
+        data: {
+          userId: id,
+          snapshotDay: old,
+          createdAt: old,
+          libraryCount: 9,
+          profileData: JSON.parse(JSON.stringify(buildTasteProfile([], old))),
+        },
+      });
+      await Promise.all([service.onApplicationBootstrap(), service.capture()]);
+      await service.capture();
+      const rows = await service.history();
+      expect(rows).toHaveLength(2);
+      expect(rows[0].libraryCount).toBe(0);
+      expect(rows[1]).toEqual({ libraryCount: 9, profile: buildTasteProfile([], old) });
+      expect(await db.tasteProfileSnapshot.count({ where: { userId: id } })).toBe(2);
+    } finally {
+      await db.tasteProfileSnapshot.deleteMany({ where: { userId: id } });
+      await db.user.delete({ where: { id } });
+    }
   });
 });

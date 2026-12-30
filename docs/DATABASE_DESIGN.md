@@ -53,7 +53,7 @@
 | `RecommendationImpression` | One confirmed display event.                                                                          | Development (5.7)       |
 | `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Stage 6.2 migration     |
 | `TasteProfile`             | Current structured taste profile.                                                                     | Computed on request     |
-| `TasteProfileSnapshot`     | Historical snapshots of the taste profile.                                                            | Planned (Phase 6)       |
+| `TasteProfileSnapshot`     | Historical snapshots of the taste profile.                                                            | Implemented locally     |
 | `UserPreference`           | Application and recommendation settings.                                                              | Planned (Phase 6)       |
 
 ---
@@ -725,23 +725,18 @@ Stage 6.5 computes the live profile on request from existing library entries, re
 
 ### 3.24 TasteProfileSnapshot
 
-**Purpose:** Historical snapshots of the taste profile for Taste Evolution tracking.
+Stage 6.6 adds `taste_profile_snapshots` in `20261231000000_taste_profile_snapshots`. This is private personal data. Development deployment is pending.
 
-| Field | Type | Notes |
+| Column        | Constraint                                              |
+| ------------- | ------------------------------------------------------- |
+| id            | UUID primary key                                        |
+| user_id       | UUID referencing users, restricted delete               |
+| snapshot_day  | UTC date of created_at, unique with user_id             |
+| created_at    | Capture timestamp with time zone                        |
+| library_count | Nonnegative library size at capture                     |
+| profile_data  | JSONB object containing the versioned aggregate profile |
 
-| ---------------- | --------------------- | ------------------------------------------------------------ |
-
-| `id` | `UUID` PK | |
-
-| `userId` | `UUID` FK → `User.id` | |
-
-| `profileData` | `JSONB` | Full snapshot of `TasteProfile` fields at this point in time |
-
-| `snapshotReason` | `VARCHAR(100)` | e.g., "periodic", "significant_change", "manual" |
-
-| `libraryCount` | `INTEGER` | Library size at snapshot time (for data-sufficiency context) |
-
-| `createdAt` | `TIMESTAMPTZ` | |
+Daily capture only inserts. The limit of 90 snapshots per response does not delete earlier records.
 
 ---
 
@@ -1131,6 +1126,10 @@ erDiagram
 
 
     TasteProfileSnapshot {
+
+        date snapshotDay
+
+        int libraryCount
 
         uuid id PK
 

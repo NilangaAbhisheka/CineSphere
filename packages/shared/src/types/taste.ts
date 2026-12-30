@@ -18,3 +18,8 @@ export interface TasteProfile {
   confidenceScore: number;
   dimensions: Record<TasteDimension, { positive: TasteSignal[]; negative: TasteSignal[] }>;
 }
+
+export interface TasteSnapshot {
+  libraryCount: number;
+  profile: TasteProfile;
+}

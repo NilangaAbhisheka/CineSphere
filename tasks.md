@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Stage 6.4 published. Stage 6.5 Taste Profile implemented locally.                 |
+| Current Milestone | Stage 6.5 published. Stage 6.6 Taste Evolution implemented locally.               |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (6.5 Taste Profile implemented locally)
+Phase 6  — Recommendation Intelligence         In progress (6.6 Taste Evolution implemented locally)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -926,11 +926,13 @@ The For You page links to `/profile/taste`. The local read-only API computes six
 
 ### 6.6 Taste Evolution
 
-- [ ] Generate periodic taste profile snapshots
-- [ ] Store snapshots with timestamps
-- [ ] Compare snapshots across time
-- [ ] Visualize changing genre, theme, and storytelling preferences
-- [ ] Distinguish real preference changes from insufficient data effects
+- [x] Generate periodic taste profile snapshots
+- [x] Store snapshots with timestamps
+- [x] Compare snapshots across time
+- [x] Visualize changing genre, theme, and storytelling preferences
+- [x] Distinguish real preference changes from insufficient data effects
+
+Daily capture is opt-in. The private timeline compares two saved days and flags sparse signals. Isolated PostgreSQL verified concurrent capture and history preservation. Development migrations for feedback, watchlist and snapshots remain pending. Missing feedback storage reproduces the saved recommendations HTTP 503.
 
 ### 6.7 Recommendation History
 

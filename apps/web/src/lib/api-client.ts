@@ -3,6 +3,7 @@ import {
   ContinueWatchingItem,
   CurrentRecommendations,
   TasteProfile,
+  TasteSnapshot,
   CreateEpisodeProgressRequest,
   CreateLibraryEntryRequest,
   CreateSeasonRatingRequest,
@@ -467,6 +468,9 @@ class ApiClient {
 
   // ── Dashboard Endpoints ──────────────────────────────────────────────────────
 
+  public getTasteEvolution(signal?: AbortSignal): Promise<TasteSnapshot[]> {
+    return this.request<TasteSnapshot[]>('/profile/taste/evolution', undefined, signal);
+  }
   public getTasteProfile(signal?: AbortSignal): Promise<TasteProfile> {
     return this.request<TasteProfile>('/profile/taste', undefined, signal);
   }

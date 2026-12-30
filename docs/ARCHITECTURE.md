@@ -190,7 +190,7 @@ flowchart TD
 - Derive positive and negative preference vectors from eligible title embeddings. NestJS owns the similarity cache and its refresh.
 - Run HDBSCAN clustering on high-dimensional embedding space.
 - Run UMAP to generate 2D coordinates for visualization only.
-- Compute taste profile snapshots (planned). NestJS owns recommendation scoring.
+- Leave taste snapshots and recommendation scoring to NestJS.
 - Emit validated JSONL output to NestJS, which performs all runtime PostgreSQL persistence, lease fencing, and cutover via `VectorRepository`.
 
 **Operating model:** Scripts run on-demand — triggered manually, by the backend, or on a schedule. There is no permanently running ML service.
@@ -300,7 +300,7 @@ PostgreSQL with pgvector serves as the single data store. Its responsibilities:
 | Cluster assignments and UMAP 2D coordinates           | `ClusterAssignment`                                  |
 | Recommendation records, scores, and reasons           | `RecommendationRecord`                               |
 | Recommendation feedback and impressions               | `RecommendationFeedback`, `RecommendationImpression` |
-| Taste profile and historical snapshots                | Computed profile, snapshots planned                  |
+| Taste profile and historical snapshots                | Computed profile and daily snapshots                 |
 | User preferences and settings                         | `UserPreference`                                     |
 
 > See [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) for the full proposed schema.
@@ -450,7 +450,13 @@ Stage 6.5 serves `GET /api/profile/taste` in local mode only. NestJS reads libra
 
 The `taste-v1` rules use genres directly and map normalized keywords through an explicit vocabulary for the other five dimensions. Each title contributes once per label. The share is the supporting weight divided by all weight on that side, including unclassified titles. Labels sort by descending share, then title count, then name. A title can support several labels, and a label can have evidence on both sides.
 
-Confidence is a volume heuristic, `n / (n + 5)`. For each label, n counts distinct supporting titles on that side. Overall, n counts non-neutral titles with at least one matched label. Five titles give 50% confidence. This does not estimate predictive accuracy. Sparse metadata yields explicit gaps. Snapshot history and optional narration remain separate milestones.
+Confidence is a volume heuristic, `n / (n + 5)`. For each label, n counts distinct supporting titles on that side. Overall, n counts non-neutral titles with at least one matched label. Five titles give 50% confidence. This does not estimate predictive accuracy. Sparse metadata yields explicit gaps. Optional narration remains separate.
+
+### 6.7 Taste Evolution
+
+Stage 6.6 reuses the same profile builder in an opt-in local NestJS job. The job reads a consistent profile and library count under repeatable read and inserts once per owner and UTC day. Concurrent captures preserve the first successful insert. Startup and midnight UTC use the same operation. Failed captures log a sanitized error. Hosted mode disables capture and refuses history reads.
+
+`GET /api/profile/taste/evolution` returns the latest 90 snapshots newest first with private, no-store caching. The page compares weighted shares in percentage points only when each date has at least five titles on the chosen side and three supporting that label. This heuristic limits early noise without establishing statistical significance.
 
 ---
 

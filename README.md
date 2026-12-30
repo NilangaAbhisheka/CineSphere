@@ -48,7 +48,7 @@ CineSphere addresses these problems for a single user who wants to own their ent
 | **Discover**           | Search, browse trending content, apply mood and genre filters          | Implemented (Phase 2)       |
 | **For You**            | Hybrid recommendation engine with diversity controls and explanations  | API and saved list UI       |
 | **Taste Profile**      | Structured model of personal viewing preferences                       | Local API and UI            |
-| **Taste Evolution**    | Snapshots of preference changes over time                              | Planned (Phase 6)           |
+| **Taste Evolution**    | Snapshots of preference changes over time                              | Local API and UI            |
 | **Movie Universe**     | Interactive 2D semantic map of movies powered by embeddings and PixiJS | Planned (Phase 8)           |
 | **Statistics**         | Personal viewing analytics, summary cards, and SVG charts              | Implemented (Phase 4.1–4.3) |
 | **Import / Export**    | JSON and CSV data portability (Full-fidelity JSON & flat RFC 4180 CSV) | Implemented (Phase 4.4–4.5) |
@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 adds diversity modes, discovery categories, feedback, evaluation and Taste Profile.
+**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 adds diversity modes, discovery categories, feedback, evaluation, Taste Profile and Taste Evolution.
 
 **What exists & is verified:**
 
@@ -431,6 +431,12 @@ Run counters count eligible sources read, lists replaced and lists left unchange
 ### Taste Profile
 
 Open **For You → Taste Profile** at `/profile/taste` to see the genres, themes, storytelling styles, tones, character types and narrative patterns associated with your ratings and feedback. The page reads `GET /api/profile/taste` in local mode. It requires the Stage 6.2 feedback migration and works without an LLM or a generated recommendation list.
+
+If saved recommendations return HTTP 503 on a pre-feedback installation, check for the pending `20261230000000_recommendation_feedback` migration. The saved list reads that table even when you have never submitted feedback. Rebuilding the recommendations will not supply the missing schema.
+
+### Taste Evolution
+
+After deploying the snapshot migration, enable `TASTE_SNAPSHOTS_ENABLED=true` in the local API environment to save the first profile observed at startup or midnight UTC each day. Capture defaults to off. Days when the API was offline stay empty. Open **Taste Profile → Show Taste Evolution** to compare two of the latest 90 saved days by dimension and signal. Low support hides the change estimate. A change in catalogue tags can also move a share.
 
 Each label shows its supporting title count and share of positive or negative weight. Multiple labels can apply to one title. Missing catalogue keywords leave gaps. Confidence measures evidence volume. Reload to include newly committed ratings or feedback.
 

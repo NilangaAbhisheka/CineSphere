@@ -1,5 +1,6 @@
 'use client';
 
+import { TasteEvolution } from './taste-evolution';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { TasteDimension, TasteProfile, TasteSignal } from '@cinesphere/shared';
@@ -151,7 +152,10 @@ export default function TastePage() {
         take priority.
       </p>
       {profile ? (
-        <Profile profile={profile} />
+        <>
+          <TasteEvolution dimensions={dimensions} />
+          <Profile profile={profile} />
+        </>
       ) : state === 'loading' ? (
         <p role="status">Loading your profile…</p>
       ) : state === 'hosted' ? (

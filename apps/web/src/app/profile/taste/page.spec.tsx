@@ -28,6 +28,39 @@ describe('Taste Profile', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+  it('compares supported signals across selected dates and flags sparse evidence', async () => {
+    jest.spyOn(apiClient, 'getTasteProfile').mockResolvedValue(profile);
+    const rows = [8, 5, 1].map((n, i) => ({
+      libraryCount: n,
+      profile: {
+        ...profile,
+        positiveTitles: n,
+        generatedAt: new Date((3 - i) * 86400000).toISOString(),
+        dimensions: {
+          ...profile.dimensions,
+          genres: {
+            ...profile.dimensions.genres,
+            positive: [{ label: 'Drama', titles: n, weight: n / 10, confidence: 0.5 }],
+          },
+        },
+      },
+    }));
+    jest.spyOn(apiClient, 'getTasteEvolution').mockResolvedValue(rows);
+    render(<TastePage />);
+    fireEvent.click(await screen.findByText('Show Taste Evolution'));
+    expect(await screen.findByText('+30 pp')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('From (UTC)'), { target: { value: '2' } });
+    expect(screen.getByText('Insufficient evidence')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Dimension'), { target: { value: 'themes' } });
+    expect(screen.getByText('No matching evidence on either date.')).toBeVisible();
+  });
+  it('does not infer trends from an empty history', async () => {
+    jest.spyOn(apiClient, 'getTasteProfile').mockResolvedValue(profile);
+    jest.spyOn(apiClient, 'getTasteEvolution').mockResolvedValue([]);
+    render(<TastePage />);
+    fireEvent.click(await screen.findByText('Show Taste Evolution'));
+    expect(await screen.findByText(/Two daily snapshots/)).toBeVisible();
+  });
   it('shows evidence and missing dimensions without inventing tags', async () => {
     jest.spyOn(apiClient, 'getTasteProfile').mockResolvedValue(profile);
     render(<TastePage />);

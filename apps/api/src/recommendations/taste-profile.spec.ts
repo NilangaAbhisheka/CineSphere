@@ -1,3 +1,4 @@
+import { TasteEvolutionService } from './taste-evolution.service.js';
 import { ConfigService } from '@nestjs/config';
 import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -108,4 +109,18 @@ describe('taste-v1', () => {
     expect(db.$transaction).not.toHaveBeenCalled();
     await expect(service('false').current()).rejects.toThrow(/^Taste profile unavailable$/);
   });
+});
+
+it('never captures by default or in hosted mode and refuses hosted history', async () => {
+  const getUserId = jest.fn();
+  const service = (mode: string, enabled?: string) =>
+    new TasteEvolutionService(
+      {} as PrismaService,
+      { getUserId } as unknown as SingleUserBootstrap,
+      new ConfigService({ HOSTED_MODE: mode, TASTE_SNAPSHOTS_ENABLED: enabled }),
+    );
+  await service('false', 'false').capture();
+  await service('true', 'true').capture();
+  await expect(service('true').history()).rejects.toMatchObject({ status: 403 });
+  expect(getUserId).not.toHaveBeenCalled();
 });

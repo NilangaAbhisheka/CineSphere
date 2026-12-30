@@ -37,6 +37,7 @@ model User {
 
   libraryEntries UserLibraryEntry[]
   recommendationBatches RecommendationBatch[]
+  tasteSnapshots TasteProfileSnapshot[]
 
   @@map("users")
 }
@@ -541,4 +542,17 @@ model RecommendationImpression {
 
   @@index([recommendationId, shownAt])
   @@map("recommendation_impressions")
+}
+
+model TasteProfileSnapshot {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  snapshotDay    DateTime @map("snapshot_day") @db.Date
+  createdAt      DateTime @map("created_at") @db.Timestamptz(6)
+  libraryCount   Int      @map("library_count")
+  profileData    Json     @map("profile_data")
+
+  @@unique([userId, snapshotDay])
+  @@map("taste_profile_snapshots")
 }
