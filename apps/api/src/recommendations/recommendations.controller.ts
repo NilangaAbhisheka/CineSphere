@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   CurrentRecommendations,
+  RecommendationHistoryBatch,
   RecommendationEvaluation,
   RecommendationBatchDTO,
   RecommendationPreference,
@@ -28,6 +29,13 @@ import { RecommendationsService } from './recommendations.service.js';
 @Controller('recommendations')
 export class RecommendationsController {
   constructor(private readonly service: RecommendationsService) {}
+
+  @Get('history')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'List all saved batches with retained library outcomes' })
+  public history(): Promise<RecommendationHistoryBatch[]> {
+    return this.service.history();
+  }
 
   @Get('evaluation')
   @Header('Cache-Control', 'private, no-store')

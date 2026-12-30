@@ -62,6 +62,16 @@ export interface RecommendationBatchDTO {
   items: StoredRecommendation[];
 }
 
+export interface RecommendationHistoryBatch extends RecommendationBatchDTO {
+  source: string;
+  items: (StoredRecommendation & {
+    firstShownAt: string | null;
+    libraryAddedAt: string | null;
+    watched: boolean;
+    personalRating: number | null;
+  })[];
+}
+
 export type CurrentRecommendations =
   RecommendationBatchDTO | { status: 'NOT_GENERATED'; items: [] };
 

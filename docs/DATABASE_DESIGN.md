@@ -1,6 +1,6 @@
 # CineSphere — Database Design
 
-**Status:** Development through Stage 5.7. Stage 6.2 feedback and 6.3 watchlist migrations pending on development.
+**Status:** Development through Stage 6.6. All 19 migration checksums verified on 2026-12-30. Stage 6.7 reads existing tables.
 
 **Last Updated:** 2026-12-30
 
@@ -725,7 +725,7 @@ Stage 6.5 computes the live profile on request from existing library entries, re
 
 ### 3.24 TasteProfileSnapshot
 
-Stage 6.6 adds `taste_profile_snapshots` in `20261231000000_taste_profile_snapshots`. This is private personal data. Development deployment is pending.
+Stage 6.6 adds `taste_profile_snapshots` in `20261231000000_taste_profile_snapshots`. This is private personal data. Development deployment passed on 2026-12-30. The December 31 prefix orders this migration after the two December 30 entries.
 
 | Column        | Constraint                                              |
 | ------------- | ------------------------------------------------------- |

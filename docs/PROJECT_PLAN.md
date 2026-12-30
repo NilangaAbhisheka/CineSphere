@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Stages 6.1–6.5 published. Stage 6.6 Taste Evolution implemented locally. Feedback, watchlist and snapshot migrations await development approval.<br>
+**Status:** Phase 5 accepted with documented limitations. Stages 6.1–6.6 published. Feedback, watchlist and snapshot migrations deployed to development. Stage 6.7 Recommendation History implemented locally.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -127,6 +127,8 @@ The following are explicitly outside the scope of this project and should not be
 - Track whether the recommendation was clicked, added to library, eventually watched, and rated.
 - Display full recommendation history to the user.
 - Never overwrite historical records when the recommendation algorithm changes.
+
+Stage 6.7 exposes saved history with recorded impressions and retained library outcomes. Click tracking remains a separate FR-07 gap because the current event model has no click event.
 
 ### FR-08: Movie Universe
 

@@ -6,7 +6,7 @@ import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
 import { VectorRepository } from '../database/vector.repository.js';
 import { ScoringService } from '../library/scoring.service.js';
 import { PipelineTrackingService } from '../observability/pipeline-tracking.service.js';
-import { RecommendationsService } from './recommendations.service.js';
+import { recommendationHistory, RecommendationsService } from './recommendations.service.js';
 import { evaluationSnapshot } from './evaluation-snapshot.js';
 import { evaluate } from './evaluation.js';
 import { recommendationFeedbackTypes } from '@cinesphere/shared';
@@ -56,6 +56,7 @@ describe('recommendation history constraints', () => {
       new PipelineTrackingService(db),
       new ConfigService({ HOSTED_MODE: 'false' }),
     );
+    expect(await service.history()).toEqual([]);
     expect(await service.evaluation()).toEqual({ batches: [], versions: [] });
     expect(await db.recommendationBatch.count({ where: { userId } })).toBe(0);
   });
@@ -128,6 +129,17 @@ describe('recommendation history constraints', () => {
               createdAt: new Date(2500),
             },
           });
+          const history = () => recommendationHistory(tx, userId);
+          const initial = await history();
+          expect(initial.map((b) => b.algorithmVersion)).toEqual(['v3', 'v2', 'v1']);
+          expect(initial[0].items[0]).toMatchObject({
+            rank: 1,
+            firstShownAt: new Date(3001).toISOString(),
+            libraryAddedAt: new Date(2500).toISOString(),
+            watched: false,
+            personalRating: null,
+          });
+          expect(await recommendationHistory(tx, randomUUID())).toEqual([]);
           const where = { id: entry.id };
           const report = async () => evaluate(await evaluationSnapshot(tx, userId));
           expect((await report()).versions.map((v) => v.watchlistConversions)).toEqual([0, 0, 0]);
@@ -137,6 +149,11 @@ describe('recommendation history constraints', () => {
           for (const status of ['WATCHING', 'PLAN_TO_WATCH', 'COMPLETED'] as const)
             await tx.userLibraryEntry.update({ where, data: { status, personalRating: 9 } });
           expect(await tx.watchlistAddition.findUnique({ where: watch })).toEqual(first);
+          expect((await history())[1].items[0]).toEqual({
+            ...initial[1].items[0],
+            watched: true,
+            personalRating: 9,
+          });
           const { versions, batches } = await report();
           expect(versions.map((v) => v.watchlistConversions)).toEqual([0, 1, 0]);
           expect(versions.map((v) => v.meanPersonalRating)).toEqual([null, 9, null]);
@@ -149,6 +166,11 @@ describe('recommendation history constraints', () => {
           expect(await evaluationSnapshot(tx, randomUUID())).toEqual([]);
           await tx.userLibraryEntry.delete({ where });
           expect(await tx.watchlistAddition.findUnique({ where: watch })).toBeNull();
+          expect((await history())[0].items[0]).toMatchObject({
+            libraryAddedAt: null,
+            personalRating: null,
+            watched: false,
+          });
           throw rollback;
         },
         { timeout: 20000 },

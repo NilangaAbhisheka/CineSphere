@@ -104,6 +104,7 @@ function setup(hosted = false) {
 describe('personal recommendation publication', () => {
   it('prevents hosted access before any personal query or run', async () => {
     const { service, db, tracker } = setup(true);
+    await expect(service.history()).rejects.toMatchObject({ status: 403 });
     await expect(service.current()).rejects.toMatchObject({ status: 403 });
     await expect(service.evaluation()).rejects.toMatchObject({ status: 403 });
     expect(db.$transaction).not.toHaveBeenCalled();

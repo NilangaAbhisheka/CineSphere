@@ -428,6 +428,10 @@ The script accepts `cinesphere` or `cinesphere_test` on loopback with the public
 
 Run counters count eligible sources read, lists replaced and lists left unchanged. Metadata records full recomputations, incremental rerankings and obsolete edges removed. On a nonzero exit, check the target and pipeline history before another attempt. The script never retries automatically.
 
+### Recommendation History
+
+Open **For You → History** at `/recommendations/history` to browse saved lists newest first, including repeat picks. Expand a list to see original scores, reasons and the first recorded display alongside the latest feedback and current library outcomes. Opening history neither generates a list nor records an impression.
+
 ### Taste Profile
 
 Open **For You → Taste Profile** at `/profile/taste` to see the genres, themes, storytelling styles, tones, character types and narrative patterns associated with your ratings and feedback. The page reads `GET /api/profile/taste` in local mode. It requires the Stage 6.2 feedback migration and works without an LLM or a generated recommendation list.

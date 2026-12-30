@@ -2,6 +2,7 @@ import {
   ActivityTimelineData,
   ContinueWatchingItem,
   CurrentRecommendations,
+  RecommendationHistoryBatch,
   TasteProfile,
   TasteSnapshot,
   CreateEpisodeProgressRequest,
@@ -473,6 +474,14 @@ class ApiClient {
   }
   public getTasteProfile(signal?: AbortSignal): Promise<TasteProfile> {
     return this.request<TasteProfile>('/profile/taste', undefined, signal);
+  }
+
+  public getRecommendationHistory(signal?: AbortSignal): Promise<RecommendationHistoryBatch[]> {
+    return this.request<RecommendationHistoryBatch[]>(
+      '/recommendations/history',
+      undefined,
+      signal,
+    );
   }
 
   public getRecommendations(signal?: AbortSignal): Promise<CurrentRecommendations> {

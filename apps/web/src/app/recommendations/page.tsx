@@ -107,6 +107,12 @@ export default function RecommendationsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-slate-50">For You</h1>
         <Link
+          href="/recommendations/history"
+          className="text-sm font-semibold text-sky-300 hover:underline"
+        >
+          History →
+        </Link>
+        <Link
           href="/profile/taste"
           className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-2 text-sm font-semibold text-sky-200 hover:bg-sky-500/20"
         >

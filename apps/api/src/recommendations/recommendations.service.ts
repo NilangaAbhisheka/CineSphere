@@ -11,13 +11,19 @@ import { evaluate } from './evaluation.js';
 import { evaluationSnapshot } from './evaluation-snapshot.js';
 import type {
   CurrentRecommendations,
+  RecommendationHistoryBatch,
   RecommendationEvaluation,
   RecommendationPreference,
   RecommendationBatchDTO,
 } from '@cinesphere/shared';
 import { discoveryCategories } from '@cinesphere/shared';
 import type { Prisma } from '@prisma/client';
-import { latestFirst, latestFeedback, suppressed } from '../database/recommendation-feedback.js';
+import {
+  mediaKey,
+  latestFirst,
+  latestFeedback,
+  suppressed,
+} from '../database/recommendation-feedback.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { SingleUserBootstrap } from '../database/single-user-bootstrap.js';
 import { VectorRepository } from '../database/vector.repository.js';
@@ -75,6 +81,57 @@ function present(
       },
     })),
   };
+}
+
+/** Retained library state is descriptive. Evaluation handles conversion attribution. */
+export async function recommendationHistory(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<RecommendationHistoryBatch[]> {
+  const batches = await tx.recommendationBatch.findMany({
+    where: { userId },
+    orderBy: [{ generatedAt: 'desc' }, { id: 'desc' }],
+    include: {
+      records: {
+        ...orderedRecords.records,
+        include: {
+          ...orderedRecords.records.include,
+          impressions: { orderBy: { shownAt: 'asc' }, take: 1, select: { shownAt: true } },
+        },
+      },
+    },
+  });
+  if (!batches.length) return [];
+  const entries = await tx.userLibraryEntry.findMany({
+    where: { userId },
+    select: {
+      movieId: true,
+      tvShowId: true,
+      createdAt: true,
+      personalRating: true,
+      status: true,
+      viewingEvents: { select: { id: true }, take: 1 },
+    },
+  });
+  const library = new Map(entries.map((e) => [mediaKey(e), e]));
+  return batches.map((batch) => {
+    const saved = present(batch);
+    return {
+      ...saved,
+      source: batch.source,
+      items: saved.items.map((item, i) => {
+        const row = batch.records[i];
+        const entry = library.get(mediaKey(row));
+        return {
+          ...item,
+          firstShownAt: row.impressions[0]?.shownAt.toISOString() ?? null,
+          libraryAddedAt: entry?.createdAt.toISOString() ?? null,
+          watched: entry?.status === 'COMPLETED' || Boolean(entry?.viewingEvents.length),
+          personalRating: entry?.personalRating?.toNumber() ?? null,
+        };
+      }),
+    };
+  });
 }
 
 @Injectable()
@@ -140,6 +197,21 @@ export class RecommendationsService {
       return evaluate(batches);
     } catch {
       throw new ServiceUnavailableException('Recommendation evaluation unavailable');
+    }
+  }
+
+  public async history(): Promise<RecommendationHistoryBatch[]> {
+    const userId = this.localUser();
+    try {
+      return await this.db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+          return recommendationHistory(tx, userId);
+        },
+        { isolationLevel: 'RepeatableRead', timeout: 15000 },
+      );
+    } catch {
+      throw new ServiceUnavailableException('Recommendation history unavailable');
     }
   }
 

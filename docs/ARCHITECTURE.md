@@ -460,6 +460,14 @@ Stage 6.6 reuses the same profile builder in an opt-in local NestJS job. The job
 
 ---
 
+### 6.8 Recommendation History
+
+Stage 6.7 serves `GET /api/recommendations/history` only to the local owner with private, no-store caching. One read-only repeatable-read transaction retrieves every batch in descending generation time and UUID order. Records retain their original ranks, scores, reasons and source. The first recorded impression and latest feedback belong to that specific record.
+
+A typed movie or TV ID links each occurrence to the current library entry. The addition time can predate the batch. A completed entry or a viewing event indicates a watch. Ratings use the current personal rating. Removing an entry removes the library evidence. These descriptive outcomes do not change the evaluation attribution rules or imply clicks.
+
+---
+
 ## 7. Local vs. Hosted Operating Mode
 
 | Capability                | Local Mode                        | Hosted Portfolio Mode                  |

@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Stage 6.5 published. Stage 6.6 Taste Evolution implemented locally.               |
+| Current Milestone | Stage 6.6 published. Stage 6.7 Recommendation History implemented locally.        |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (6.6 Taste Evolution implemented locally)
+Phase 6  — Recommendation Intelligence         In progress (6.7 Recommendation History implemented locally)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -892,7 +892,7 @@ The local API supports a saved diversity mode, a per-request override and option
 - [x] Store feedback against recommendation records
 - [x] Apply feedback as signals in subsequent recommendation passes
 
-The API records append-only decisions and resolves one signal per title. Isolated PostgreSQL tests verified the feedback migration, ownership, retries and immutable history. Development deployment and UI controls remain pending.
+The API records append-only decisions and resolves one signal per title. Isolated PostgreSQL tests verified the feedback migration, ownership, retries and immutable history. Development deployment passed. UI controls remain pending.
 
 ### 6.3 Recommendation Evaluation
 
@@ -904,7 +904,7 @@ The API records append-only decisions and resolves one signal per title. Isolate
 - [x] Support versioned algorithm comparisons
 - [x] Generate evaluation reports
 
-The private `GET /api/recommendations/evaluation` report compares READY batches and algorithm versions. Local verification passed 38 unit tests and 55 isolated integration tests including library constraints. No personal evaluation has run. Development still needs separate approval for the Stage 6.2 feedback and Stage 6.3 watchlist migrations. Watchlist tracking starts at deployment with no historical backfill.
+The private `GET /api/recommendations/evaluation` report compares READY batches and algorithm versions. Local verification passed 38 unit tests and 55 isolated integration tests including library constraints. The feedback and watchlist migrations are deployed. The evaluation endpoint returned HTTP 200 on development. Watchlist tracking starts at deployment with no historical backfill.
 
 ### 6.4 Recommendation Explanation
 
@@ -922,7 +922,7 @@ The read-only For You page displays saved ranks, explanations and expandable wei
 - [x] Display taste profile in frontend
 - [ ] Optionally enhance profile description with local LLM (graceful degradation if unavailable) — tracked in Stage 7.3.
 
-The For You page links to `/profile/taste`. The local read-only API computes six dimensions from verified TMDB tags and owner signals on every request. Synthetic fixtures cover rating precedence, feedback changes, sparse metadata, confidence and privacy. The Stage 6.2 feedback migration remains pending on development. No Stage 6.5 migration is needed.
+The For You page links to `/profile/taste`. The local read-only API computes six dimensions from verified TMDB tags and owner signals on every request. Synthetic fixtures cover rating precedence, feedback changes, sparse metadata, confidence and privacy. The live profile read passed after feedback deployment. No Stage 6.5 migration is needed.
 
 ### 6.6 Taste Evolution
 
@@ -932,13 +932,15 @@ The For You page links to `/profile/taste`. The local read-only API computes six
 - [x] Visualize changing genre, theme, and storytelling preferences
 - [x] Distinguish real preference changes from insufficient data effects
 
-Daily capture is opt-in. The private timeline compares two saved days and flags sparse signals. Isolated PostgreSQL verified concurrent capture and history preservation. Development migrations for feedback, watchlist and snapshots remain pending. Missing feedback storage reproduces the saved recommendations HTTP 503.
+Daily capture is opt-in. The private timeline compares two saved days and flags sparse signals. Isolated PostgreSQL verified concurrent capture and history preservation. All three development migrations passed on 2026-12-30. All 27 pre-existing application-table fingerprints matched. The saved list returned HTTP 200 with ten ranks after deployment. No development snapshot was created.
 
 ### 6.7 Recommendation History
 
-- [ ] `GET /api/recommendations/history` — retrieve full recommendation history
-- [ ] Display recommendation history with outcomes
-- [ ] Show whether each recommendation was added, watched, and rated
+- [x] `GET /api/recommendations/history` — retrieve full recommendation history
+- [x] Display recommendation history with outcomes
+- [x] Show whether each recommendation was added, watched, and rated
+
+The local history view preserves repeated titles and shows first display, latest feedback and current library evidence. Click tracking remains outside the existing impression model.
 
 ---
 
