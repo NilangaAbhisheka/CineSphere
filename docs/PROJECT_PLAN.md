@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 offline clustering implemented, catalogue evaluation pending.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 six-fit evaluation complete. Parameter selection pending.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -300,6 +300,21 @@ Stage 5.1 M1-A/M1-B and the approved TMDB-only M1-C scope are complete. Gate H e
 Phase 1 (Foundation)
   └── Phase 2 (Catalogue)
         └── Phase 3 (Library)
+### 8.1 Clustering evaluation
+
+Unit 2 compared six scikit-learn 1.9.1 HDBSCAN fits on the same read-only snapshot of 1,999 current embeddings (1,444 movies and 555 shows). Each fit reconciled every embedding ID and reported the same input digest. The offline worker used Euclidean distance on 768-dimensional unit vectors and excess of mass selection. The last two columns average pairwise cosine similarity among assigned titles only.
+
+| Minimum size | Samples | Groups | Assigned |  Noise | Size range | Within | Between |
+| -----------: | ------: | -----: | -------: | -----: | ---------: | -----: | ------: |
+|           10 |       5 |     16 |      311 | 84.44% |      10–55 |  0.496 |   0.277 |
+|           10 |      10 |      7 |      139 | 93.05% |      11–43 |  0.494 |   0.279 |
+|           20 |       5 |      2 |      614 | 69.28% |     21–593 |  0.287 |   0.276 |
+|           20 |      10 |      2 |       68 | 96.60% |      25–43 |  0.469 |   0.252 |
+|           30 |       5 |      3 |      261 | 86.94% |     48–126 |  0.371 |   0.260 |
+|           30 |      10 |      0 |        0 |   100% |          — |      — |       — |
+
+The 10/5 fit separated recognizable franchise groups and mixed movies and shows in 13 groups. Two groups shared a label and some labels emphasized an obscure or overly specific term. The 20/5 fit assigned more titles but concentrated 593 in one broad group. Retain 10/5 as a comparison point. Review smaller density thresholds and label specificity before selecting a configuration. No assignments were persisted.
+
               ├── Phase 4 (Statistics / Import)
               ├── Phase 5 (Recommendation Foundation)
               │     └── Phase 6 (Recommendation Intelligence)

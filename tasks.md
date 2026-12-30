@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 8 — Movie Universe**                                                      |
-| Current Milestone | 8.1 offline clustering implemented. Catalogue evaluation and storage pending.     |
+| Current Milestone | 8.1 six fits evaluated. Parameter selection and storage pending.                  |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -1037,6 +1037,7 @@ Phase 6 implementation is complete with these limitations. No additional generat
 - [ ] Store 2D coordinates for visualization only — never use for similarity search
 - [ ] Support incremental coordinate updates as catalogue grows
 - [ ] Validate that UMAP layout is visually coherent
+- [x] Compare six configurations on one read-only inventory. See [results](docs/PROJECT_PLAN.md#81-clustering-evaluation).
 
 ### 8.3 Movie Universe API
 
