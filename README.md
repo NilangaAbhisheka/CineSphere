@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 adds diversity modes, discovery categories, feedback, evaluation, Taste Profile and Taste Evolution.
+**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred; Phase 8 Movie Universe is next pending approval. See [the handover](docs/HANDOVER.md).
 
 **What exists & is verified:**
 
@@ -468,8 +468,8 @@ Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The
 
 - Data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Explicit recommendation click tracking
-- Phase 7 optional local LLM integration via Ollama
-- Phase 8 Movie Universe PixiJS canvas visualization
+- Phase 7 optional local LLM integration via Ollama (deferred)
+- Phase 8 Movie Universe PixiJS canvas visualization (next, planned)
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening
 - Phase 10 hosted deployment and portfolio preparation
 

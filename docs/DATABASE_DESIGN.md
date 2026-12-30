@@ -1,6 +1,6 @@
 # CineSphere — Database Design
 
-**Status:** Development through Stage 6.6. All 19 migration checksums verified on 2026-12-30. Stage 6.7 reads existing tables.
+**Status:** Development through Stage 6.7. The last recorded deployment verified 19 migration checksums on 2026-12-30. Stage 6.7 reads existing tables.
 
 **Last Updated:** 2026-12-30
 
@@ -44,17 +44,17 @@
 | `EpisodeProgress`          | Composite PK (libraryEntryId, episodeId): existence denotes watched status; nullable watchedAt.       | Implemented (Phase 3/4) |
 | `SeasonRating`             | Per-season rating: unique (libraryEntryId, seasonId), rating (1.0–10.0 half-step).                    | Implemented (Phase 3)   |
 | `PipelineRun`              | Operational execution history for batch pipelines & imports (`pipeline_runs`).                        | Implemented (Pre-5.1)   |
-| `MediaEmbedding`           | Semantic embedding vector for a media item (pgvector).                                                | Planned (Phase 5)       |
+| `MediaEmbedding`           | Semantic embedding vector for a media item (pgvector).                                                | Implemented (Phase 5)   |
 | `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Deployed (Stage 5.3)    |
 | `ClusterAssignment`        | HDBSCAN cluster assignment and UMAP 2D coordinates.                                                   | Planned (Phase 8)       |
 | `Cluster`                  | Cluster metadata (label, description, colour).                                                        | Planned (Phase 8)       |
-| `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Development (5.7)       |
-| `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Development (5.7)       |
-| `RecommendationImpression` | One confirmed display event.                                                                          | Development (5.7)       |
-| `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Stage 6.2 migration     |
+| `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Implemented             |
+| `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Implemented             |
+| `RecommendationImpression` | One confirmed display event.                                                                          | Implemented             |
+| `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Implemented (Stage 6.2) |
 | `TasteProfile`             | Current structured taste profile.                                                                     | Computed on request     |
 | `TasteProfileSnapshot`     | Historical snapshots of the taste profile.                                                            | Implemented locally     |
-| `UserPreference`           | Application and recommendation settings.                                                              | Planned (Phase 6)       |
+| `UserPreference`           | Application and recommendation settings.                                                              | Stored in SystemConfig  |
 
 ---
 
@@ -1334,3 +1334,7 @@ Operational telemetry and BI reporting are strictly isolated from personal libra
 - **`reporting.vw_embedding_coverage`** (grain: 1 row/media_type/model): `media_type`, `model_name`, `model_version`, `dimensions`, `eligible_titles`, `active_embeddings`, `stale_embeddings`, `failed_embeddings`, `coverage_pct`.
 - **`reporting.vw_database_storage_summary`** (grain: 1 row/snapshot/table): `captured_at`, `table_name`, `table_bytes`, `index_bytes`, `total_bytes`, `row_estimate`, `dead_tuples`.
 - **`reporting.vw_dataset_lineage`** (grain: 1 row/edge): `source_dataset`, `transformation`, `pipeline_name`, `target_dataset`, `downstream_consumer`.
+
+## Phase 8 persistence boundary
+
+Cluster and projection tables remain planned. Their versioning, ownership and indexes must be decided during 8.1/8.2; the earlier entity sketches are proposals. Keep projection coordinates separate from semantic vectors. See the [handover](HANDOVER.md).

@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–5 complete for the approved scope. Phase 6 in progress.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred; Phase 8 planned.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -684,3 +684,7 @@ flowchart LR
     Views --> Role
     Role --> PBI
 ```
+
+## Planned Movie Universe boundary
+
+Phase 8 can proceed without the optional Phase 7 Ollama integration. The proposed offline HDBSCAN pipeline uses original 768-dimensional embeddings and keyword-derived labels. UMAP coordinates are stored separately for visualization only. NestJS will serve bounded item, cluster and neighbour queries to a PixiJS view with filters and library overlays. Persistence and migrations require a separate design decision. See the [handover](HANDOVER.md) for the implementation sequence.

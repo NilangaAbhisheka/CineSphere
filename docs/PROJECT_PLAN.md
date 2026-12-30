@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 awaits approval.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred; Phase 8 is next pending approval.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -273,20 +273,20 @@ Phase 6 functional acceptance passed with limitations. Two approved batches demo
 
 ## 7. Implementation Phases
 
-| Phase | Title                            | Key Deliverables                                                                                         | Status       |
-| ----- | -------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------ |
-| 1     | Project Foundation               | Monorepo, tooling, Docker, database baseline, documentation, CI with pgvector                            | **Complete** |
-| 2     | Catalogue and TMDB Integration   | TMDB client, catalogue schema, search and discover API and UI                                            | **Complete** |
-| 3     | Personal Library and Tracking    | Library schema, CRUD API, frontend My Library & detail modal, Dashboard (/ route), Statistics Foundation | **Complete** |
-| 4     | Statistics and Import/Export     | Statistics API and live UI (4.1–4.3 ✓), JSON/CSV data import (4.4 ✓), JSON/CSV data export (4.5 ✓)       | **Complete** |
-| 5.0   | Stage 5.0 Benchmark & TD-08      | Live seeding (5.0.3), two-model benchmark (5.0.4), TD-08 accepted (`all-mpnet-base-v2`, 768d)            | **Complete** |
-| 5.0.5 | Observability Foundation (Opt C) | `pipeline_runs` schema/migration, `ObservabilityModule`, `ImportService` tracking, V0.7.9 amendment      | **Complete** |
-| 5     | Recommendation Engine Foundation | First personalized batch verified and accepted with limitations.                                         | Complete     |
-| 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | In Progress  |
-| 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Planned      |
-| 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Planned      |
-| 9     | Testing, Security and QA         | Full test coverage, security audit, performance validation                                               | Planned      |
-| 10    | Deployment and Portfolio Prep    | Anonymization, hosted deployment, portfolio documentation                                                | Planned      |
+| Phase | Title                            | Key Deliverables                                                                                         | Status                    |
+| ----- | -------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1     | Project Foundation               | Monorepo, tooling, Docker, database baseline, documentation, CI with pgvector                            | **Complete**              |
+| 2     | Catalogue and TMDB Integration   | TMDB client, catalogue schema, search and discover API and UI                                            | **Complete**              |
+| 3     | Personal Library and Tracking    | Library schema, CRUD API, frontend My Library & detail modal, Dashboard (/ route), Statistics Foundation | **Complete**              |
+| 4     | Statistics and Import/Export     | Statistics API and live UI (4.1–4.3 ✓), JSON/CSV data import (4.4 ✓), JSON/CSV data export (4.5 ✓)       | **Complete**              |
+| 5.0   | Stage 5.0 Benchmark & TD-08      | Live seeding (5.0.3), two-model benchmark (5.0.4), TD-08 accepted (`all-mpnet-base-v2`, 768d)            | **Complete**              |
+| 5.0.5 | Observability Foundation (Opt C) | `pipeline_runs` schema/migration, `ObservabilityModule`, `ImportService` tracking, V0.7.9 amendment      | **Complete**              |
+| 5     | Recommendation Engine Foundation | First personalized batch verified and accepted with limitations.                                         | Complete                  |
+| 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Complete with limitations |
+| 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Deferred                  |
+| 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Planned                   |
+| 9     | Testing, Security and QA         | Full test coverage, security audit, performance validation                                               | Planned                   |
+| 10    | Deployment and Portfolio Prep    | Anonymization, hosted deployment, portfolio documentation                                                | Planned                   |
 
 > See [`tasks.md`](../tasks.md) for detailed per-phase task lists with completion status.
 

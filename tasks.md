@@ -6,14 +6,14 @@
 
 ## Project Overview
 
-| Field             | Value                                                                             |
-| ----------------- | --------------------------------------------------------------------------------- |
-| Project           | CineSphere                                                                        |
-| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
-| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
-| Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Phase 6 complete with limitations. Phase 7 awaits approval.                       |
-| Last Updated      | 2026-12-30                                                                        |
+| Field             | Value                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| Project           | CineSphere                                                                          |
+| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform   |
+| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package              |
+| Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                             |
+| Current Milestone | Phase 6 complete with limitations. Phase 7 deferred; Phase 8 next pending approval. |
+| Last Updated      | 2026-12-30                                                                          |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -945,6 +945,8 @@ The local history view preserves repeated titles and shows first display, latest
 ---
 
 ## Phase 7 — Local LLM Integration
+
+**Status:** Deferred by owner decision. Phase 8 can proceed independently; this scope remains pending.
 
 **Objective:** Integrate optional local LLM via Ollama for conversational discovery and enhanced taste descriptions. Must degrade gracefully when unavailable.
 
