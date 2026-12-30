@@ -460,6 +460,12 @@ Stage 6.6 reuses the same profile builder in an opt-in local NestJS job. The job
 
 ---
 
+### For You controls
+
+After loading the private saved list, the web client reads the diversity preference. The selected mode applies to the next generation. A separate PUT saves only that mode. The client omits unset mood and discovery filters. Only an explicit generation request can replace the displayed list. If the result is uncertain, the user can review History before reloading. No write retries run automatically.
+
+Each card submits feedback against the saved recommendation ID. A failed submission retains its decision and UUID for an explicit retry. A different decision receives a fresh UUID. While a mutation is pending, the page disables other mutations. Opening the page records no impression.
+
 ### 6.8 Recommendation History
 
 Stage 6.7 serves `GET /api/recommendations/history` only to the local owner with private, no-store caching. One read-only repeatable-read transaction retrieves every batch in descending generation time and UUID order. Records retain their original ranks, scores, reasons and source. The first recorded impression and latest feedback belong to that specific record.

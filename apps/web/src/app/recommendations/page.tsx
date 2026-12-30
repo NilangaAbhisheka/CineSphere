@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { GenerationControls, FeedbackControls } from './controls';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { CurrentRecommendations, StoredRecommendation } from '@cinesphere/shared';
@@ -9,7 +10,13 @@ import { getTmdbImageUrl } from '../../lib/tmdb-image';
 
 const points = (value: number): string => (100 * value).toFixed(1);
 
-function RecommendationCard({ item }: { item: StoredRecommendation }) {
+function RecommendationCard({
+  item,
+  setBusy,
+}: {
+  item: StoredRecommendation;
+  setBusy: (busy: boolean) => void;
+}) {
   const poster = getTmdbImageUrl(item.posterPath, 'w185');
   return (
     <li className="min-w-0">
@@ -76,6 +83,7 @@ function RecommendationCard({ item }: { item: StoredRecommendation }) {
             </p>
           </details>
         )}
+        <FeedbackControls item={item} setBusy={setBusy} />
       </article>
     </li>
   );
@@ -84,6 +92,7 @@ function RecommendationCard({ item }: { item: StoredRecommendation }) {
 export default function RecommendationsPage() {
   const [batch, setBatch] = useState<CurrentRecommendations | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -119,60 +128,63 @@ export default function RecommendationsPage() {
           Taste Profile →
         </Link>
       </div>
-      {error ? (
-        <div role="alert" className="mt-6 text-slate-300">
-          {error}{' '}
-          <button
-            type="button"
-            className="ml-2 text-sky-300 underline"
-            onClick={() => {
-              setError(null);
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Retry
-          </button>
-        </div>
-      ) : !batch ? (
-        <p role="status" className="mt-6 text-slate-300">
-          Loading recommendations…
-        </p>
-      ) : batch.status !== 'READY' || !batch.items.length ? (
-        <p className="mt-6 text-slate-300">
-          {batch.status === 'NOT_GENERATED'
-            ? 'No saved recommendations yet.'
-            : batch.status === 'NO_POSITIVE_PROFILE'
-              ? 'Rate a few favourites to help CineSphere learn what you like.'
-              : 'No eligible titles matched this list.'}
-        </p>
-      ) : (
-        <>
-          <p className="mt-2 text-sm text-slate-400">
-            Saved{' '}
-            {new Date(batch.generatedAt).toLocaleDateString('en-GB', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            })}{' '}
-            ·{' '}
-            {
-              { safe: 'Familiar', balanced: 'Balanced', experimental: 'Experimental' }[
-                batch.diversityMode
-              ]
-            }
-            {batch.category ? ' · ' + batch.category.replaceAll('_', ' ') : ''}
+      <fieldset disabled={busy} className="min-w-0">
+        {batch && <GenerationControls onGenerated={setBatch} setBusy={setBusy} />}
+        {error ? (
+          <div role="alert" className="mt-6 text-slate-300">
+            {error}{' '}
+            <button
+              type="button"
+              className="ml-2 text-sky-300 underline"
+              onClick={() => {
+                setError(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : !batch ? (
+          <p role="status" className="mt-6 text-slate-300">
+            Loading recommendations…
           </p>
-          <p className="mt-3 mb-6 text-sm text-slate-300">
-            Scores reflect the preferences used when this list was saved. Diversity can move a
-            lower-scoring title higher in the list.
+        ) : batch.status !== 'READY' || !batch.items.length ? (
+          <p className="mt-6 text-slate-300">
+            {batch.status === 'NOT_GENERATED'
+              ? 'No saved recommendations yet.'
+              : batch.status === 'NO_POSITIVE_PROFILE'
+                ? 'Rate a few favourites to help CineSphere learn what you like.'
+                : 'No eligible titles matched this list.'}
           </p>
-          <ol className="grid items-start gap-4 lg:grid-cols-2">
-            {batch.items.map((item) => (
-              <RecommendationCard key={item.id} item={item} />
-            ))}
-          </ol>
-        </>
-      )}
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-slate-400">
+              Saved{' '}
+              {new Date(batch.generatedAt).toLocaleDateString('en-GB', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}{' '}
+              ·{' '}
+              {
+                { safe: 'Familiar', balanced: 'Balanced', experimental: 'Experimental' }[
+                  batch.diversityMode
+                ]
+              }
+              {batch.category ? ' · ' + batch.category.replaceAll('_', ' ') : ''}
+            </p>
+            <p className="mt-3 mb-6 text-sm text-slate-300">
+              Scores reflect the preferences used when this list was saved. Diversity can move a
+              lower-scoring title higher in the list.
+            </p>
+            <ol className="grid items-start gap-4 lg:grid-cols-2">
+              {batch.items.map((item) => (
+                <RecommendationCard key={item.id} item={item} setBusy={setBusy} />
+              ))}
+            </ol>
+          </>
+        )}
+      </fieldset>
     </main>
   );
 }

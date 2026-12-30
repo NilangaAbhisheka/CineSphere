@@ -2,6 +2,11 @@ import {
   ActivityTimelineData,
   ContinueWatchingItem,
   CurrentRecommendations,
+  RecommendationBatchDTO,
+  RecommendationPreference,
+  RecommendationFeedbackType,
+  DiscoveryCategory,
+  DiversityMode,
   RecommendationHistoryBatch,
   TasteProfile,
   TasteSnapshot,
@@ -89,6 +94,13 @@ export class ApiClientError extends Error {
     this.status = status;
     this.responseBody = responseBody;
   }
+}
+
+export interface GenerationOptions {
+  diversityMode: DiversityMode;
+  category?: DiscoveryCategory;
+  mood?: 'light' | 'tense' | 'adventurous' | 'romantic' | 'reflective';
+  limit: number;
 }
 
 class ApiClient {
@@ -474,6 +486,28 @@ class ApiClient {
   }
   public getTasteProfile(signal?: AbortSignal): Promise<TasteProfile> {
     return this.request<TasteProfile>('/profile/taste', undefined, signal);
+  }
+
+  public getRecommendationPreference(signal?: AbortSignal): Promise<RecommendationPreference> {
+    return this.request('/recommendations/preference', undefined, signal);
+  }
+  public saveRecommendationPreference(
+    diversityMode: DiversityMode,
+  ): Promise<RecommendationPreference> {
+    return this.mutate('/recommendations/preference', 'PUT', { diversityMode });
+  }
+  public generateRecommendations(options: GenerationOptions): Promise<RecommendationBatchDTO> {
+    return this.mutate('/recommendations/generate', 'POST', options);
+  }
+  public submitRecommendationFeedback(
+    id: string,
+    eventId: string,
+    feedbackType: RecommendationFeedbackType,
+  ): Promise<void> {
+    return this.mutate('/recommendations/' + encodeURIComponent(id) + '/feedback', 'POST', {
+      eventId,
+      feedbackType,
+    });
   }
 
   public getRecommendationHistory(signal?: AbortSignal): Promise<RecommendationHistoryBatch[]> {

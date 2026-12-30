@@ -448,6 +448,10 @@ Each label shows its supporting title count and share of positive or negative we
 
 Open **For You** (`/recommendations`) to see the latest saved list. Each card explains the strongest scoring factors. Expand **Score breakdown** to see weighted points out of 100. Diversity can change the order without changing those scores. If the saved weights are unavailable, the card displays the original reason. Opening the page does not generate a list or record an impression.
 
+To make a new list, choose **Diversity**, **Discovery**, **Mood** and **Max picks** (1–50, default 10). Select **Generate recommendations** to save the result in History. Choose **Save diversity default** separately to keep Familiar, Balanced or Experimental for future visits. The other filters only affect the new list. If generation cannot be confirmed, check History and reload before requesting another list.
+
+Choose a response on a card and select **Save feedback** to record it. An explicit retry reuses the same event ID. Feedback affects future recommendations and leaves the saved ranking and your library ratings intact.
+
 Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The first baseline batch was generated and verified on development. Hosted mode refuses these personal endpoints.
 
 - `POST /api/recommendations/generate` accepts `{}` or, for example, `{"limit":10,"mood":"light","diversityMode":"experimental"}`. The limit defaults to 10 and ranges from 1 to 50. Optional moods are `light`, `tense`, `adventurous`, `romantic` and `reflective`. Choose `safe` (Familiar), `balanced` (default) or `experimental` for this request. Each successful request saves ranks, scores and reasons. A less repetitive title can outrank a higher-scoring title.
@@ -460,8 +464,8 @@ Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The
 
 **What does not exist yet (Upcoming Stages / Phases):**
 
-- Generation, preference and feedback controls in the recommendation UI, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
-- Phase 6 Taste Evolution and recommendation history
+- Data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
+- Explicit recommendation click tracking
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening

@@ -3,6 +3,11 @@ import { apiClient, ApiClientError } from '../../lib/api-client';
 import RecommendationsPage from './page';
 
 describe('For You', () => {
+  beforeEach(() => {
+    jest
+      .spyOn(apiClient, 'getRecommendationPreference')
+      .mockResolvedValue({ diversityMode: 'balanced' });
+  });
   afterEach(() => {
     jest.restoreAllMocks();
   });

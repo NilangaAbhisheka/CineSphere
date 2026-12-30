@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Stage 6.6 published. Stage 6.7 Recommendation History implemented locally.        |
+| Current Milestone | Stage 6.7 published. For You controls implemented locally.                        |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (6.7 Recommendation History implemented locally)
+Phase 6  — Recommendation Intelligence         In progress (For You controls implemented locally)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -883,7 +883,7 @@ Limitations include partial library coverage, positive-only signals, neutral moo
 - [x] Support "Similar to Favourites", "Hidden Gems", "Unexpected Discoveries" categories
 - [x] Expose diversity mode as a user setting
 
-The local API supports a saved diversity mode, a per-request override and optional discovery categories. Balanced is the initial default. Unit tests verify distinct selections for all three modes. Isolated pgvector fixtures verify cross-media reranking and preservation of weighted scores. No Phase 6 development batch has been generated. Isolated tests cover preference persistence, category overlap, stable ties, library exclusions and sparse results. Category thresholds remain experimental. UI controls are pending.
+The local API supports a saved diversity mode, a per-request override and optional discovery categories. Balanced is the initial default. Unit tests verify distinct selections for all three modes. Isolated pgvector fixtures verify cross-media reranking and preservation of weighted scores. No Phase 6 development batch has been generated. Isolated tests cover preference persistence, category overlap, stable ties, library exclusions and sparse results. Category thresholds remain experimental. For You supports all three discovery categories, per-list diversity and a separately saved default.
 
 ### 6.2 Recommendation Feedback
 
@@ -892,7 +892,7 @@ The local API supports a saved diversity mode, a per-request override and option
 - [x] Store feedback against recommendation records
 - [x] Apply feedback as signals in subsequent recommendation passes
 
-The API records append-only decisions and resolves one signal per title. Isolated PostgreSQL tests verified the feedback migration, ownership, retries and immutable history. Development deployment passed. UI controls remain pending.
+The API records append-only decisions and resolves one signal per title. Isolated PostgreSQL tests verified the feedback migration, ownership, retries and immutable history. Development deployment passed. For You cards support all six decisions and explicit retries with the same event ID.
 
 ### 6.3 Recommendation Evaluation
 
@@ -912,7 +912,7 @@ The private `GET /api/recommendations/evaluation` report compares READY batches 
 - [x] Explain which factors contributed most to the score
 - [x] Show explanation in recommendation card UI
 
-The read-only For You page displays saved ranks, explanations and expandable weighted contributions. API and component tests cover historical weights, ties, missing weights, empty lists and hosted refusal. No development migration or generation was performed. Feedback and watchlist migrations remain pending.
+The For You page displays saved ranks, explanations and expandable weighted contributions. API and component tests cover historical weights, ties, missing weights, empty lists and hosted refusal. Feedback and watchlist migrations subsequently passed on development.
 
 ### 6.5 Taste Profile
 
@@ -956,6 +956,15 @@ The local history view preserves repeated titles and shows first display, latest
 - Application operates fully without Ollama (all non-LLM features unaffected).
 - No LLM calls are made in hosted portfolio mode.
 - No paid AI APIs are required.
+
+### Phase 6 recommendation controls
+
+- [x] Generate a list explicitly with optional category and mood and a 1–50 result limit.
+- [x] Save a diversity default separately from the current selection.
+- [x] Submit feedback without changing the saved list or library ratings.
+- [x] Preserve the current list on failure and avoid automatic retries.
+
+UI verification uses mocked HTTP responses. No additional development recommendations were requested.
 
 ---
 

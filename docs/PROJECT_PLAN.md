@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Stages 6.1–6.6 published. Feedback, watchlist and snapshot migrations deployed to development. Stage 6.7 Recommendation History implemented locally.<br>
+**Status:** Phase 5 accepted with documented limitations. Stages 6.1–6.7 published. Feedback, watchlist and snapshot migrations deployed to development. For You generation, diversity, discovery and feedback controls implemented locally.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
