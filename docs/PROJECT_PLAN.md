@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 six-fit evaluation complete. Parameter selection pending.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 refinement evaluated. Configuration G recommended for persistence.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -294,12 +294,6 @@ Stage 5.1 M1-A/M1-B and the approved TMDB-only M1-C scope are complete. Gate H e
 
 ---
 
-## 8. Dependencies Between Phases
-
-```
-Phase 1 (Foundation)
-  └── Phase 2 (Catalogue)
-        └── Phase 3 (Library)
 ### 8.1 Clustering evaluation
 
 Unit 2 compared six scikit-learn 1.9.1 HDBSCAN fits on the same read-only snapshot of 1,999 current embeddings (1,444 movies and 555 shows). Each fit reconciled every embedding ID and reported the same input digest. The offline worker used Euclidean distance on 768-dimensional unit vectors and excess of mass selection. The last two columns average pairwise cosine similarity among assigned titles only.
@@ -313,8 +307,33 @@ Unit 2 compared six scikit-learn 1.9.1 HDBSCAN fits on the same read-only snapsh
 |           30 |       5 |      3 |      261 | 86.94% |     48–126 |  0.371 |   0.260 |
 |           30 |      10 |      0 |        0 |   100% |          — |      — |       — |
 
-The 10/5 fit separated recognizable franchise groups and mixed movies and shows in 13 groups. Two groups shared a label and some labels emphasized an obscure or overly specific term. The 20/5 fit assigned more titles but concentrated 593 in one broad group. Retain 10/5 as a comparison point. Review smaller density thresholds and label specificity before selecting a configuration. No assignments were persisted.
+The 10/5 fit separated recognizable franchise groups and mixed movies and shows in 13 groups. Two groups shared a label and some labels emphasized an obscure or overly specific term. The 20/5 fit assigned more titles but concentrated 593 in one broad group. The next comparison retained 10/5 as its baseline.
 
+#### Smaller density thresholds
+
+The refinement run repeated A on the same inventory digest and reproduced the group sizes, representative titles and aggregate cosine results. All eight fits used the same 1,999 embeddings. Settings are minimum cluster size / minimum samples (scikit-learn counts the point itself).
+
+| Fit | Settings | Groups | Assigned | Coverage | Size range | Within | Between |
+| --- | -------- | -----: | -------: | -------: | ---------: | -----: | ------: |
+| A   | 10/5     |     16 |      311 |   15.56% |      10–55 |  0.496 |   0.277 |
+| G   | 5/2      |     80 |      744 |   37.22% |       5–32 |  0.552 |   0.259 |
+| H   | 5/3      |     52 |      601 |   30.07% |       5–95 |  0.460 |   0.262 |
+| I   | 5/5      |      3 |     1202 |   60.13% |     5–1192 |  0.276 |   0.190 |
+| J   | 8/2      |     39 |      686 |   34.32% |      8–134 |  0.416 |   0.262 |
+| K   | 8/3      |     32 |      552 |   27.61% |       8–95 |  0.452 |   0.268 |
+| L   | 10/2     |     32 |      679 |   33.97% |     10–134 |  0.414 |   0.264 |
+| M   | 10/3     |     23 |      497 |   24.86% |      10–95 |  0.438 |   0.269 |
+
+Recommend G for the first versioned result. It covered 433 more titles than A and had the largest within-minus-between cosine gap. Its median group contained eight titles, and 49 groups included both movies and TV. Configuration I concentrated 1,192 of 1,202 assigned titles in one group. G still leaves 1,255 noise points. Retain them explicitly without forced membership.
+
+All 80 G display labels were distinct after qualification. Representative checks found recognizable Spider-Man and Bourne groups, but the Wall Street label also covered Psycho and Bates Motel. Small groups can reflect franchises or title wording. Pairwise metrics exclude noise and cannot establish the quality of every label. No configuration has been persisted.
+
+## 8. Dependencies Between Phases
+
+```
+Phase 1 (Foundation)
+  └── Phase 2 (Catalogue)
+        └── Phase 3 (Library)
               ├── Phase 4 (Statistics / Import)
               ├── Phase 5 (Recommendation Foundation)
               │     └── Phase 6 (Recommendation Intelligence)

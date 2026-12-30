@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 8 — Movie Universe**                                                      |
-| Current Milestone | 8.1 six fits evaluated. Parameter selection and storage pending.                  |
+| Current Milestone | 8.1 refinement evaluated. G (5/2) recommended. Persistence pending.               |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -1026,7 +1026,8 @@ Phase 6 implementation is complete with these limitations. No additional generat
 ### 8.1 Clustering Pipeline
 
 - [x] Implement HDBSCAN clustering on high-dimensional embeddings (`ml/clustering/`)
-- [ ] Tune HDBSCAN parameters (`min_cluster_size`, `min_samples`) on real data
+- [x] Compare six configurations on one read-only inventory. See [results](docs/PROJECT_PLAN.md#81-clustering-evaluation).
+- [x] Evaluate seven refinements against A. Recommend G (5/2) with 80 clusters and 37.22% coverage.
 - [ ] Store cluster assignments in the database
 - [x] Generate keyword and genre labels offline with a neutral fallback
 - [x] Generate descriptive term counts and representative embedding IDs offline
@@ -1037,7 +1038,6 @@ Phase 6 implementation is complete with these limitations. No additional generat
 - [ ] Store 2D coordinates for visualization only — never use for similarity search
 - [ ] Support incremental coordinate updates as catalogue grows
 - [ ] Validate that UMAP layout is visually coherent
-- [x] Compare six configurations on one read-only inventory. See [results](docs/PROJECT_PLAN.md#81-clustering-evaluation).
 
 ### 8.3 Movie Universe API
 

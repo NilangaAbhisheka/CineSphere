@@ -2,13 +2,30 @@ import io
 import json
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from uuid import UUID
 
 import numpy as np
 import pytest
+from ml.clustering.labels import describe, terms
 from ml.embeddings.inference import MAX_LINE_BYTES, MODEL
 from ml.scripts.cluster_catalogue import run
+
+
+def test_labels_favour_broad_evidence_and_only_add_majority_genres():
+    members = list(range(12))
+    genres = [{"adventure"} if i < 7 else set() for i in range(30)]
+    tags = [g.copy() for g in genres]
+    for i in members:
+        tags[i].update(terms(["Orbit", " orbit "]))
+        if i < 2:
+            tags[i].add("rare")
+    totals = Counter(t for group in tags for t in group)
+    name, evidence = describe(1, members, tags, totals, genres)
+    assert name == "orbit / adventure"
+    assert "orbit (12/12)" in evidence and "rare" not in evidence
+    assert describe(1, members, tags, totals, [set() for _ in tags])[0] == "orbit"
 
 
 def snapshot():

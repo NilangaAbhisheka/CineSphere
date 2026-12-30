@@ -1,10 +1,32 @@
 import { EMBEDDING_MODEL_NAME, EMBEDDING_MODEL_VERSION } from '@cinesphere/shared';
-import { checkTarget, reconcile } from './evaluate-clustering.js';
+import { checkTarget, evaluationGrid, reconcile } from './evaluate-clustering.js';
 import { VectorRepository, ClusteringItem } from '../database/vector.repository.js';
 import type { PrismaService } from '../database/prisma.service.js';
 
 const args = ['16384', '123', process.execPath];
 const url = 'postgresql://cinesphere_user@localhost:5432/cinesphere?schema=public';
+it('keeps the original grid and runs A plus seven refinements only on request', () => {
+  expect(evaluationGrid(false)).toEqual([
+    [10, 5],
+    [10, 10],
+    [20, 5],
+    [20, 10],
+    [30, 5],
+    [30, 10],
+  ]);
+  expect(evaluationGrid(true)).toEqual([
+    [10, 5],
+    [5, 2],
+    [5, 3],
+    [5, 5],
+    [8, 2],
+    [8, 3],
+    [10, 2],
+    [10, 3],
+  ]);
+  checkTarget([...args, '--refine'], { DATABASE_URL: url });
+  expect(() => checkTarget([...args, '--other'], { DATABASE_URL: url })).toThrow();
+});
 it('accepts only the local development route without overrides', () => {
   checkTarget(args, { DATABASE_URL: url });
   for (const bad of [
@@ -115,6 +137,9 @@ it('reports all-noise results without manufacturing separation or membership sco
 });
 
 it('reconciles assignments and excludes noise from pair statistics', () => {
+  const { details } = reconcile(output(), items, 2, 2);
+  expect(details.map((d) => d.label)).toEqual(['test — Title 0', 'test — Title 2']);
+  expect(details.map((d) => d.withinCosine)).toEqual([1, 1]);
   expect(reconcile(output(), items, 2, 2)).toMatchObject({
     withinCosine: 1,
     betweenCosine: 0,

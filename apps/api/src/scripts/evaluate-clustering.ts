@@ -5,11 +5,26 @@ import { isDeepStrictEqual } from 'node:util';
 import { PrismaService } from '../database/prisma.service.js';
 import { ClusteringItem, VectorRepository } from '../database/vector.repository.js';
 
+export function evaluationGrid(refine: boolean): number[][] {
+  return refine
+    ? [
+        [10, 5],
+        [5, 2],
+        [5, 3],
+        [5, 5],
+        [8, 2],
+        [8, 3],
+        [10, 2],
+        [10, 3],
+      ]
+    : [10, 20, 30].flatMap((size) => [5, 10].map((samples) => [size, samples]));
+}
+
 export function checkTarget(args: string[], env: NodeJS.ProcessEnv): void {
   const [oid, system, python] = args;
   const url = new URL(env.DATABASE_URL || '');
   if (
-    args.length !== 3 ||
+    (args.length !== 3 && !(args.length === 4 && args[3] === '--refine')) ||
     !/^[1-9]\d*$/.test(oid) ||
     !/^[1-9]\d*$/.test(system) ||
     !isAbsolute(python) ||
@@ -132,10 +147,21 @@ export function reconcile(
       id: i + 1,
       size: members.size,
       label: c.label,
+      withinCosine: stats.total / stats.count,
       movies: group.filter((m) => m.mediaType === 'MOVIE').length,
       titles,
     };
   });
+  // Qualify repeated labels with an actual central example, never an inferred franchise.
+  const names = new Set<string>();
+  const repeated = new Set<string>();
+  for (const group of details) {
+    if (names.has(group.label)) repeated.add(group.label);
+    names.add(group.label);
+  }
+  for (const group of details) {
+    if (repeated.has(group.label)) group.label += ' — ' + group.titles[0];
+  }
   const sizes = details.map((c) => c.size).sort((a, b) => a - b);
   const k = sizes.length;
   const median = k ? (sizes[Math.floor((k - 1) / 2)] + sizes[Math.floor(k / 2)]) / 2 : null;
@@ -172,32 +198,31 @@ async function evaluate(args: string[]): Promise<void> {
     .finally(() => db.$disconnect());
   const body = items.map((item) => JSON.stringify(item)).join('\n') + '\n';
   const results: ReturnType<typeof reconcile>[] = [];
-  for (const size of [10, 20, 30])
-    for (const samples of [5, 10]) {
-      const started = Date.now();
-      const child = spawnSync(
-        python,
-        ['-B', resolve(__dirname, '../../../../ml/scripts/cluster_catalogue.py')],
-        {
-          env: {
-            SystemRoot: process.env.SystemRoot,
-            OPENBLAS_NUM_THREADS: '1',
-            OMP_NUM_THREADS: '1',
-            MKL_NUM_THREADS: '1',
-          },
-          windowsHide: true,
-          timeout: 300000,
-          maxBuffer: 16 * 1024 * 1024,
-          encoding: 'utf8',
-          input: JSON.stringify(header(items.length, size, samples)) + '\n' + body,
+  for (const [size, samples] of evaluationGrid(args[3] === '--refine')) {
+    const started = Date.now();
+    const child = spawnSync(
+      python,
+      ['-B', resolve(__dirname, '../../../../ml/scripts/cluster_catalogue.py')],
+      {
+        env: {
+          SystemRoot: process.env.SystemRoot,
+          OPENBLAS_NUM_THREADS: '1',
+          OMP_NUM_THREADS: '1',
+          MKL_NUM_THREADS: '1',
         },
-      );
-      if (child.error || child.status !== 0) throw new Error('CLUSTER_WORKER_FAILED');
-      const result = reconcile(child.stdout, items, size, samples);
-      if (results.length) check(result.inputSha256 === results[0].inputSha256);
-      results.push(result);
-      console.error('Verified fit', size, samples, Date.now() - started, 'ms');
-    }
+        windowsHide: true,
+        timeout: 300000,
+        maxBuffer: 16 * 1024 * 1024,
+        encoding: 'utf8',
+        input: JSON.stringify(header(items.length, size, samples)) + '\n' + body,
+      },
+    );
+    if (child.error || child.status !== 0) throw new Error('CLUSTER_WORKER_FAILED');
+    const result = reconcile(child.stdout, items, size, samples);
+    if (results.length) check(result.inputSha256 === results[0].inputSha256);
+    results.push(result);
+    console.error('Verified fit', size, samples, Date.now() - started, 'ms');
+  }
   console.log(
     JSON.stringify({
       count: items.length,
