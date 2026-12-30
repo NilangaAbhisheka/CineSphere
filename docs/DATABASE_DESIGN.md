@@ -52,7 +52,7 @@
 | `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Development (5.7)       |
 | `RecommendationImpression` | One confirmed display event.                                                                          | Development (5.7)       |
 | `RecommendationFeedback`   | User feedback on a recommendation.                                                                    | Stage 6.2 migration     |
-| `TasteProfile`             | Current structured taste profile.                                                                     | Planned (Phase 6)       |
+| `TasteProfile`             | Current structured taste profile.                                                                     | Computed on request     |
 | `TasteProfileSnapshot`     | Historical snapshots of the taste profile.                                                            | Planned (Phase 6)       |
 | `UserPreference`           | Application and recommendation settings.                                                              | Planned (Phase 6)       |
 
@@ -687,7 +687,7 @@ Migration `20261230000000_recommendation_feedback` adds `recommendation_feedback
 
 ### 3.23 TasteProfile
 
-**Purpose:** The current structured taste profile for the user. A single live record, updated when the profile is regenerated.
+Stage 6.5 computes the live profile on request from existing library entries, recommendation feedback and TMDB genres and keywords. It returns aggregate signals without titles, notes or user identifiers. No live profile table, snapshot or migration is required beyond Stage 6.2. The stored model below and its ER diagram are design proposals for future persistence.
 
 | Field | Type | Notes |
 

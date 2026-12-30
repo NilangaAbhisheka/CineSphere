@@ -47,7 +47,7 @@ CineSphere addresses these problems for a single user who wants to own their ent
 | **My Library**         | Track movies and TV shows with status, ratings, progress, and notes    | Implemented (Phase 3.5)     |
 | **Discover**           | Search, browse trending content, apply mood and genre filters          | Implemented (Phase 2)       |
 | **For You**            | Hybrid recommendation engine with diversity controls and explanations  | API and saved list UI       |
-| **AI Taste Profile**   | Structured model of personal viewing preferences                       | Planned (Phase 6)           |
+| **Taste Profile**      | Structured model of personal viewing preferences                       | Local API and UI            |
 | **Taste Evolution**    | Snapshots of preference changes over time                              | Planned (Phase 6)           |
 | **Movie Universe**     | Interactive 2D semantic map of movies powered by embeddings and PixiJS | Planned (Phase 8)           |
 | **Statistics**         | Personal viewing analytics, summary cards, and SVG charts              | Implemented (Phase 4.1–4.3) |
@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 adds diversity modes, discovery categories, feedback and evaluation to the local API.
+**Current phase:** Phase 5 accepted with limitations. The first personalized batch passed ranking, score and storage checks. Its ten results were all TV shows. Phase 6 adds diversity modes, discovery categories, feedback, evaluation and Taste Profile.
 
 **What exists & is verified:**
 
@@ -428,6 +428,12 @@ The script accepts `cinesphere` or `cinesphere_test` on loopback with the public
 
 Run counters count eligible sources read, lists replaced and lists left unchanged. Metadata records full recomputations, incremental rerankings and obsolete edges removed. On a nonzero exit, check the target and pipeline history before another attempt. The script never retries automatically.
 
+### Taste Profile
+
+Open **For You → Taste Profile** at `/profile/taste` to see the genres, themes, storytelling styles, tones, character types and narrative patterns associated with your ratings and feedback. The page reads `GET /api/profile/taste` in local mode. It requires the Stage 6.2 feedback migration and works without an LLM or a generated recommendation list.
+
+Each label shows its supporting title count and share of positive or negative weight. Multiple labels can apply to one title. Missing catalogue keywords leave gaps. Confidence measures evidence volume. Reload to include newly committed ratings or feedback.
+
 ### Personal recommendations
 
 Open **For You** (`/recommendations`) to see the latest saved list. Each card explains the strongest scoring factors. Expand **Score breakdown** to see weighted points out of 100. Diversity can change the order without changing those scores. If the saved weights are unavailable, the card displays the original reason. Opening the page does not generate a list or record an impression.
@@ -445,7 +451,7 @@ Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The
 **What does not exist yet (Upcoming Stages / Phases):**
 
 - Generation, preference and feedback controls in the recommendation UI, data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
-- Phase 6 Taste Profile and Taste Evolution
+- Phase 6 Taste Evolution and recommendation history
 - Phase 7 optional local LLM integration via Ollama
 - Phase 8 Movie Universe PixiJS canvas visualization
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening

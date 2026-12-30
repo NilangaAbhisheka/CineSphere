@@ -3,10 +3,12 @@ import { LibraryModule } from '../library/library.module.js';
 import { ObservabilityModule } from '../observability/observability.module.js';
 import { RecommendationsController } from './recommendations.controller.js';
 import { RecommendationsService } from './recommendations.service.js';
+import { TasteProfileService } from './taste-profile.service.js';
+import { TasteProfileController } from './taste-profile.controller.js';
 
 @Module({
   imports: [LibraryModule, ObservabilityModule],
-  controllers: [RecommendationsController],
-  providers: [RecommendationsService],
+  controllers: [RecommendationsController, TasteProfileController],
+  providers: [RecommendationsService, TasteProfileService],
 })
 export class RecommendationsModule {}

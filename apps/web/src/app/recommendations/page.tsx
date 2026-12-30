@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import type { CurrentRecommendations, StoredRecommendation } from '@cinesphere/shared';
 import { apiClient, ApiClientError } from '../../lib/api-client';
 import { getTmdbImageUrl } from '../../lib/tmdb-image';
@@ -103,7 +104,15 @@ export default function RecommendationsPage() {
   }, [attempt]);
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-50">For You</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-50">For You</h1>
+        <Link
+          href="/profile/taste"
+          className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-2 text-sm font-semibold text-sky-200 hover:bg-sky-500/20"
+        >
+          Taste Profile →
+        </Link>
+      </div>
       {error ? (
         <div role="alert" className="mt-6 text-slate-300">
           {error}{' '}

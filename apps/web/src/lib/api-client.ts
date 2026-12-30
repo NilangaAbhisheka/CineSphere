@@ -2,6 +2,7 @@ import {
   ActivityTimelineData,
   ContinueWatchingItem,
   CurrentRecommendations,
+  TasteProfile,
   CreateEpisodeProgressRequest,
   CreateLibraryEntryRequest,
   CreateSeasonRatingRequest,
@@ -465,6 +466,10 @@ class ApiClient {
   }
 
   // ── Dashboard Endpoints ──────────────────────────────────────────────────────
+
+  public getTasteProfile(signal?: AbortSignal): Promise<TasteProfile> {
+    return this.request<TasteProfile>('/profile/taste', undefined, signal);
+  }
 
   public getRecommendations(signal?: AbortSignal): Promise<CurrentRecommendations> {
     return this.request<CurrentRecommendations>('/recommendations', undefined, signal);

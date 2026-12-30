@@ -2,7 +2,7 @@
 
 **Status:** Phases 1–5 complete for the approved scope. Phase 6 in progress.<br>
 **Last Updated:** 2026-12-30<br>
-**Version:** 2.5
+**Version:** 2.6
 
 > This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Phase 6 extends the accepted baseline with diversity, feedback and evaluation. Movie Universe remains pending.
 
@@ -84,6 +84,7 @@ flowchart TD
 **Implemented Routes & Pages:**
 
 - `/` — Personal Dashboard with Viewing Summary cards, Continue Watching section (progress bars, next-episode calculations), Recent Activity feed, and Quick Picks catalogue recommendations.
+- `/profile/taste` — Private, on-demand Taste Profile linked from For You.
 - `/recommendations` — For You displays the latest saved recommendations with score explanations. This read-only page does not generate lists, acknowledge impressions or submit feedback.
 - `/discover` — TMDB search, curated popular/trending content, genre/year filters, and catalogue browsing with debounced search input.
 - `/library` — My Library page with 5 status tabs (All, Watching, Plan to Watch, Completed, Dropped), media type filtering, sorting, pagination, and empty/error states.
@@ -299,7 +300,7 @@ PostgreSQL with pgvector serves as the single data store. Its responsibilities:
 | Cluster assignments and UMAP 2D coordinates           | `ClusterAssignment`                                  |
 | Recommendation records, scores, and reasons           | `RecommendationRecord`                               |
 | Recommendation feedback and impressions               | `RecommendationFeedback`, `RecommendationImpression` |
-| Taste profile and historical snapshots                | `TasteProfile`, `TasteProfileSnapshot`               |
+| Taste profile and historical snapshots                | Computed profile, snapshots planned                  |
 | User preferences and settings                         | `UserPreference`                                     |
 
 > See [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) for the full proposed schema.
@@ -442,6 +443,14 @@ Stage 6.3 reads the local owner's READY batches, feedback, impressions and libra
 Stage 6.4 uses the five saved component scores and the batch's effective weights. NestJS multiplies each score by its weight, orders contributions from largest to smallest and describes the leading contributors, including ties. Neutral mood and preference values are labelled explicitly. Midpoint quality and novelty values can reflect missing inputs, so the explanation avoids inferring their cause. No language model or current preference lookup is involved.
 
 New records store the summary as their reason. Reads preserve the original reason and return a separate `explanation` with the summary and ordered contributions. Missing or invalid weights yield `null` and the UI falls back to the saved reason. The web app scales contributions to points out of 100 and rounds for display only. They explain relevance, while the stored rank also reflects any diversification.
+
+### 6.6 Taste Profile
+
+Stage 6.5 serves `GET /api/profile/taste` in local mode only. NestJS reads library ratings, latest feedback and verified TMDB taxonomy in one read-only repeatable-read transaction. A movie and series with the same UUID remain distinct. Personal ratings override feedback, including neutral ratings. The Stage 6.2 taste weights apply. Unrated drops, interest, lack of interest and prior viewing alone are neutral. The profile does not require embeddings or change recommendation scores.
+
+The `taste-v1` rules use genres directly and map normalized keywords through an explicit vocabulary for the other five dimensions. Each title contributes once per label. The share is the supporting weight divided by all weight on that side, including unclassified titles. Labels sort by descending share, then title count, then name. A title can support several labels, and a label can have evidence on both sides.
+
+Confidence is a volume heuristic, `n / (n + 5)`. For each label, n counts distinct supporting titles on that side. Overall, n counts non-neutral titles with at least one matched label. Five titles give 50% confidence. This does not estimate predictive accuracy. Sparse metadata yields explicit gaps. Snapshot history and optional narration remain separate milestones.
 
 ---
 

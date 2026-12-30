@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Stage 6.3 published. Stage 6.4 explanations implemented locally.                  |
+| Current Milestone | Stage 6.4 published. Stage 6.5 Taste Profile implemented locally.                 |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (6.4 explanations implemented locally)
+Phase 6  — Recommendation Intelligence         In progress (6.5 Taste Profile implemented locally)
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -916,11 +916,13 @@ The read-only For You page displays saved ranks, explanations and expandable wei
 
 ### 6.5 Taste Profile
 
-- [ ] Generate structured taste profile from library data and feedback
-- [ ] Include: preferred genres, themes, storytelling styles, tone, character types, narrative preferences, positive/negative preferences, confidence signals
-- [ ] `GET /api/profile/taste` — retrieve taste profile
-- [ ] Display taste profile in frontend
-- [ ] Optionally enhance profile description with local LLM (graceful degradation if unavailable)
+- [x] Generate structured taste profile from library data and feedback
+- [x] Include: preferred genres, themes, storytelling styles, tone, character types, narrative preferences, positive/negative preferences, confidence signals
+- [x] `GET /api/profile/taste` — retrieve taste profile
+- [x] Display taste profile in frontend
+- [ ] Optionally enhance profile description with local LLM (graceful degradation if unavailable) — tracked in Stage 7.3.
+
+The For You page links to `/profile/taste`. The local read-only API computes six dimensions from verified TMDB tags and owner signals on every request. Synthetic fixtures cover rating precedence, feedback changes, sparse metadata, confidence and privacy. The Stage 6.2 feedback migration remains pending on development. No Stage 6.5 migration is needed.
 
 ### 6.6 Taste Evolution
 
