@@ -46,9 +46,11 @@
 | `PipelineRun`              | Operational execution history for batch pipelines & imports (`pipeline_runs`).                        | Implemented (Pre-5.1)   |
 | `MediaEmbedding`           | Semantic embedding vector for a media item (pgvector).                                                | Implemented (Phase 5)   |
 | `MediaSimilarity`          | Precomputed cosine similarity neighbours.                                                             | Deployed (Stage 5.3)    |
-| `ClusterVersion`           | Published HDBSCAN input, configuration and counts.                                                    | Isolated DB tested      |
-| `ClusterAssignment`        | Versioned memberships, including explicit noise.                                                      | Isolated DB tested      |
-| `Cluster`                  | Version-local number, label, description and representatives.                                         | Isolated DB tested      |
+| `ClusterVersion`           | Published HDBSCAN input, configuration and counts.                                                    | Deployed (8.1)          |
+| `ClusterAssignment`        | Versioned memberships, including explicit noise.                                                      | Deployed (8.1)          |
+| `Cluster`                  | Version-local number, label, description and representatives.                                         | Deployed (8.1)          |
+| `UniverseProjection`       | Versioned UMAP settings and pipeline run.                                                             | Tested in isolation     |
+| `UniversePoint`            | Display coordinates and anchor flag.                                                                  | Tested in isolation     |
 | `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Implemented             |
 | `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Implemented             |
 | `RecommendationImpression` | One confirmed display event.                                                                          | Implemented             |
@@ -618,13 +620,13 @@ The cache describes the last committed refresh. Readers must check both endpoint
 
 ### 3.18 ClusterAssignment
 
-Migration `20270101000000_universe_clusters` adds three empty tables. Development deployment is pending. Each `cluster_assignments` row identifies one embedding and a unique typed title within one run. It snapshots the UUIDs, metadata revision and content hash without restricting deletion or replacement of live vectors. Match these values against current eligible media before reusing historical membership. Strength is in [0, 1]. Noise has a null cluster number and zero strength.
+Migration `20270101000000_universe_clusters` adds three empty tables. Applied on development on 2026-12-30. Each `cluster_assignments` row identifies one embedding and a unique typed title within one run. It snapshots the UUIDs, metadata revision and content hash without restricting deletion or replacement of live vectors. Match these values against current eligible media before reusing historical membership. Strength is in [0, 1]. Noise has a null cluster number and zero strength.
 
 ### 3.19 Cluster
 
 `cluster_versions` uses the successful pipeline run UUID as its primary key and records publication time, input SHA-256, configuration (including model revision, worker libraries and label policy), recipe digest and inventory, group and noise counts. The input and recipe digest pair is unique. Read the latest committed version by descending publication time then run ID.
 
-`clusters` stores numbered groups within a version with size, label, description and ordered representative embedding UUIDs. A composite foreign key prevents cross-version membership. Future projections should key off the version and embedding UUID separately from semantic vectors.
+`clusters` stores numbered groups within a version with size, label, description and ordered representative embedding UUIDs. A composite foreign key prevents cross-version membership. Projection coordinates use the same version and embedding UUID.
 
 ---
 
@@ -1293,4 +1295,4 @@ Operational telemetry and BI reporting are strictly isolated from personal libra
 
 ## Phase 8 persistence boundary
 
-Versioned clustering is defined in sections 3.18 and 3.19. Projection tables remain planned for 8.2. Keep projection coordinates separate from semantic vectors. See the [handover](HANDOVER.md).
+Versioned clustering is defined in sections 3.18 and 3.19. The isolated 8.2 migration `20270101010000_universe_projections` adds `universe_projections` (one per cluster version with a unique pipeline run, optional parent and JSON configuration) and `universe_points` (one integer x/y pair in millionths and an anchor flag per version and embedding). A composite foreign key binds each point to an assignment, including noise. No development deployment yet. Keep projection coordinates separate from semantic vectors. See the [handover](HANDOVER.md).

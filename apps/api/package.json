@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "project:universe": "pnpm build && dotenv -e ../../.env -- node dist/scripts/project-universe.js",
     "persist:clustering": "pnpm build && dotenv -e ../../.env -- node dist/scripts/persist-clustering.js",
     "evaluate:clustering": "pnpm build && dotenv -e ../../.env -- node dist/scripts/evaluate-clustering.js",
     "build": "pnpm --filter @cinesphere/shared build && nest build",

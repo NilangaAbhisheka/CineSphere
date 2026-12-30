@@ -376,6 +376,7 @@ enum PipelineTriggerType {
 }
 
 model PipelineRun {
+  projection          UniverseProjection?
   clusterVersion      ClusterVersion?
   generatedEmbeddings MediaEmbedding[]
   id                  String              @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
@@ -559,6 +560,7 @@ model TasteProfileSnapshot {
 }
 
 model ClusterVersion {
+  projection  UniverseProjection?
   runId       String              @id @map("run_id") @db.Uuid
   run         PipelineRun         @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   publishedAt DateTime            @default(dbgenerated("clock_timestamp()")) @map("published_at") @db.Timestamptz(6)
@@ -591,6 +593,7 @@ model Cluster {
 
 // Snapshot identifiers survive catalogue deletion or vector replacement.
 model ClusterAssignment {
+  point            UniversePoint?
   runId            String         @map("run_id") @db.Uuid
   version          ClusterVersion @relation(fields: [runId], references: [runId], onDelete: Restrict, onUpdate: NoAction)
   embeddingId      String         @map("embedding_id") @db.Uuid
@@ -606,4 +609,31 @@ model ClusterAssignment {
   @@unique([runId, mediaType, mediaId])
   @@index([runId, clusterNumber])
   @@map("cluster_assignments")
+}
+
+model UniverseProjection {
+  clusterRunId String               @id @map("cluster_run_id") @db.Uuid
+  version      ClusterVersion       @relation(fields: [clusterRunId], references: [runId], onDelete: Restrict, onUpdate: NoAction)
+  pipelineId   String               @unique @map("pipeline_id") @db.Uuid
+  pipeline     PipelineRun          @relation(fields: [pipelineId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  parentId     String?              @map("parent_id") @db.Uuid
+  parent       UniverseProjection?  @relation("Extension", fields: [parentId], references: [clusterRunId], onDelete: Restrict, onUpdate: NoAction)
+  extensions   UniverseProjection[] @relation("Extension")
+  config       Json
+  points       UniversePoint[]
+
+  @@map("universe_projections")
+}
+
+model UniversePoint {
+  clusterRunId String             @map("cluster_run_id") @db.Uuid
+  embeddingId  String             @map("embedding_id") @db.Uuid
+  projection   UniverseProjection @relation(fields: [clusterRunId], references: [clusterRunId], onDelete: Restrict, onUpdate: NoAction)
+  assignment   ClusterAssignment  @relation(fields: [clusterRunId, embeddingId], references: [runId, embeddingId], onDelete: Restrict, onUpdate: NoAction)
+  x            Int                @map("x_micros")
+  y            Int                @map("y_micros")
+  anchor       Boolean
+
+  @@id([clusterRunId, embeddingId])
+  @@map("universe_points")
 }

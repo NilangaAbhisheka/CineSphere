@@ -7,7 +7,7 @@ This directory contains offline and on-demand machine learning pipelines for Cin
 - `similarity/`: Precomputed cosine nearest-neighbour similarity matrices.
 - `recommendations/`: Candidate scoring formula validation.
 - `taste-profiling/`: Structured preference modeling and snapshot comparison.
-- `movie-map/`: UMAP 2D projection strictly for WebGL visualization.
+- `scripts/project_catalogue.py`: stateless UMAP projection for visualization only. See [usage and extension rules](../docs/ARCHITECTURE.md#universe-projection).
 - `scripts/`: CLI entrypoints for on-demand batch runs.
 - `tests/`: Pytest suite for mathematical correctness and pipeline validation.
 
@@ -24,7 +24,7 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 
 # Install development dependencies:
-pip install -e ".[dev]"
+pip install -e ".[dev,ci]"
 
 # Run tests:
 pytest

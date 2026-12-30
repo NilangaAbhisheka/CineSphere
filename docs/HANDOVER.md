@@ -88,10 +88,10 @@ Use focused Jest tests for changed services, `pnpm typecheck`, `pnpm lint` and `
 
 Phases 1–5 are complete for the approved scope. Phase 6 is complete with the limitations above. **Phase 7 is deferred**, not cancelled or implemented. It covers an optional Ollama client with health checks, conversational discovery, enhanced taste descriptions and LLM-assisted mood discovery. Core recommendations must work without Ollama, and hosted mode must not call it.
 
-**Phase 8.1 is underway.** The [read-only operator](ARCHITECTURE.md#movie-universe-clustering) evaluated 13 distinct settings over 1,999 eligible embeddings. See [catalogue results](PROJECT_PLAN.md#81-clustering-evaluation) for the recommendation and limitations.
+**Phase 8.1 is complete.** The [read-only operator](ARCHITECTURE.md#movie-universe-clustering) evaluated 13 distinct settings over 1,999 eligible embeddings. See [catalogue results](PROJECT_PLAN.md#81-clustering-evaluation) for the recommendation and limitations.
 
-1. **8.1 Clustering** — G (5/2) is approved. The [publication command](ARCHITECTURE.md#movie-universe-clustering) and schema passed isolated tests. Development migration and publication still need approval. Preserve all 1,255 noise points if the inventory and results still match. Keep group identity independent of generated labels. Review any required migration separately.
-2. **8.2 Projection** — compute reproducible UMAP 2D coordinates, store them separately from embeddings, evaluate layout stability and define handling for new titles. Coordinates never affect recommendation scores.
+1. **8.1 Clustering** — G (5/2) was published and reconciled on development. Reuse version `c9e77d05-0a58-4c23-a351-b9813238c01b` if still current. It includes 744 grouped titles and 1,255 noise points.
+2. **8.2 Projection** — The [UMAP operator](ARCHITECTURE.md#universe-projection) supports previews and append-only extensions. Storage was tested in isolation. Obtain approval before the development migration and first publication. Coordinates never affect recommendation scores.
 3. **8.3 API** — expose planned `GET /api/universe/items`, `GET /api/universe/clusters` and `GET /api/universe/item/:id/neighbours` with bounded filtering or viewport/pagination and local library overlays.
 4. **8.4 Visualization** — use PixiJS for pan/zoom, previews, detail panels, search and genre/type/cluster filters. Measure performance against the 10,000-point target.
 
@@ -101,4 +101,4 @@ Phase 9 covers QA, performance and reliability. Phase 10 covers deployment and a
 
 Start with the current Git baseline and `tasks.md`, then trace the relevant source and tests. Preserve existing user changes. Do not repeat completed embedding campaigns, migrations or acceptance runs to establish context. Treat historical counts as observations. Ask for explicit approval before database mutations, backfills, ingestion, migrations, recommendation generation, feedback writes, snapshot creation, commits or pushes. Never reveal credentials. Separate isolated test work from personal development data.
 
-Unit 2 produced no saved assignments. Further evaluation and Unit 3 require approval. No database change is authorized by this handover.
+Do not repeat the completed clustering deployment. No database change is authorized by this handover.

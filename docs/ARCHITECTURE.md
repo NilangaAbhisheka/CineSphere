@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 offline clustering implemented.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 preview implemented.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -297,7 +297,7 @@ PostgreSQL with pgvector serves as the single data store. Its responsibilities:
 | Personal library entries, statuses, ratings, progress | Library tables                                       |
 | Semantic embeddings (pgvector `vector` type)          | `MediaEmbedding`                                     |
 | Precomputed cosine similarity neighbours              | `MediaSimilarity`                                    |
-| Cluster assignments and UMAP 2D coordinates           | `ClusterAssignment`                                  |
+| Cluster assignments and UMAP 2D coordinates           | `ClusterAssignment`, `UniversePoint`                 |
 | Recommendation records, scores, and reasons           | `RecommendationRecord`                               |
 | Recommendation feedback and impressions               | `RecommendationFeedback`, `RecommendationImpression` |
 | Taste profile and historical snapshots                | Computed profile and daily snapshots                 |
@@ -696,10 +696,18 @@ Phase 8.1 Unit 1 runs offline with `python ml/scripts/cluster_catalogue.py` from
 
 Unit 2 adds a read-only NestJS operator. From the repository root, use `pnpm --filter @cinesphere/api evaluate:clustering <database-oid> <cluster-system-identifier> <absolute-python-path>` with an approved local development target. This command uses the API database configuration and refuses E2E overrides. It instantiates the repository directly to avoid application startup jobs. A read-only repeatable-read transaction verifies the target, selects current media and retrieves vectors in pages of 512. The database connection closes before fitting.
 
-The operator compares minimum cluster sizes 10, 20 and 30 with minimum samples 5 and 10 on one inventory of 30–10,000 items. Append `--refine` after the Python path to run the 10/5 baseline and [seven smaller settings](PROJECT_PLAN.md#81-clustering-evaluation) instead. The operator checks assignment order, membership, representatives, sizes and the shared input digest. Stdout includes representative catalogue titles and aggregate statistics. Keep this output local. Pairwise cosine means weight every unordered pair equally and exclude noise. Empty comparisons return null. Evaluation never saves telemetry or assignments. UMAP will provide visualization coordinates separately. Neither clustering nor recommendation scoring depends on Ollama.
+The operator compares minimum cluster sizes 10, 20 and 30 with minimum samples 5 and 10 on one inventory of 30–10,000 items. Append `--refine` after the Python path to run the 10/5 baseline and [seven smaller settings](PROJECT_PLAN.md#81-clustering-evaluation) instead. The operator checks assignment order, membership, representatives, sizes and the shared input digest. Stdout includes representative catalogue titles and aggregate statistics. Keep this output local. Pairwise cosine means weight every unordered pair equally and exclude noise. Empty comparisons return null. Evaluation never saves telemetry or assignments. UMAP provides visualization coordinates separately. Neither clustering nor recommendation scoring depends on Ollama.
 
 Labels require support from at least two members and at least a quarter of the group. Enriched terms rank by support times a rarity factor of `sqrt(log(inventory size / titles with term))`. Only a genre on at least half the members can appear as a second term. NestJS appends a representative title to repeated display labels. These labels can change independently of membership and must never serve as cluster identifiers.
 
 After separate migration and publication approval, run `pnpm --filter @cinesphere/api persist:clustering --publish-g <database-oid> <system-identifier> <absolute-python-path> <reviewed-input-sha256>` from the repository root. Use the Python worker's input digest from read-only evaluation, which hashes the ordered Pydantic item JSON lines including line feeds. The command verifies the local development target before starting a pipeline run and fits only G (5/2, Euclidean EOM).
 
 The fit runs outside the transaction. Publication takes short SHARE locks on movies, TV shows, embedding coordination and vectors, reloads the complete input and rejects drift. Cluster rows, assignments including noise and pipeline success commit together. Duplicate input and recipe pairs fail without replacing a version. Check pipeline history and [version records](DATABASE_DESIGN.md#318-clusterassignment) before attempting another publication. No automatic runs or retries.
+
+### Universe projection
+
+From the root use `pnpm --filter @cinesphere/api project:universe --preview <database-oid> <system-identifier> <absolute-python-path> <cluster-run-id> [parent-cluster-run-id]`. Preview reads the current inventory and matching published version in read-only transactions. It returns local embedding IDs and coordinates without telemetry. Only after separate migration and publication approval, replace `--preview` with `--publish` to commit a new projection, points and pipeline success atomically after rechecking the inventory.
+
+The stateless Python worker checks the ordered cluster input digest and projects all 30 to 10,000 original unit vectors, including noise. UMAP 0.6.1 uses cosine distance, 15 neighbours, minimum distance 0.1, compatibility layout, one thread and seed 42 for fit and transform. Coordinates are signed integer millionths to preserve exact positions through JSON and PostgreSQL. Divide both axes by 1,000,000 for layout units. Semantic neighbours always come from the high-dimensional system.
+
+To extend a map, first publish a new cluster inventory containing all previous items unchanged plus additions. Supply the prior cluster run as parent. The worker recomputes the original anchor fit in UUID order, checks exact positions at stored precision, preserves previous points and transforms only additions. This saves layout movement, not fit time. For removals, changed records or anchor drift, review a fresh layout without a parent. Reproducibility across different numerical environments is not guaranteed.

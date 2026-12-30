@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 8 — Movie Universe**                                                      |
-| Current Milestone | 8.1 G approved. Persistence tested in isolation. Deployment pending.              |
+| Current Milestone | 8.1 complete. 8.2 projection tested. Development deployment pending.              |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -63,7 +63,7 @@ Phase 4  — Statistics and Data Import/Export   ██████████�
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
 Phase 6  — Recommendation Intelligence         Complete with limitations
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
-Phase 8  — Movie Universe                      In progress (8.1 offline pipeline)
+Phase 8  — Movie Universe                      In progress (8.2 projection)
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
 Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░░░░░░░  0%
 ```
@@ -1029,16 +1029,17 @@ Phase 6 implementation is complete with these limitations. No additional generat
 - [x] Compare six configurations on one read-only inventory. See [results](docs/PROJECT_PLAN.md#81-clustering-evaluation).
 - [x] Evaluate seven refinements against A. Approved G (5/2) with 80 clusters and 37.22% coverage.
 - [x] Store versioned clusters, representatives and noise assignments atomically (isolated PostgreSQL)
-- [ ] Approve and deploy the cluster migration, then publish and reconcile G on development
+- [x] Deploy the cluster migration and reconcile G on development (1,999 assignments, 80 groups, 1,255 noise points)
 - [x] Generate keyword and genre labels offline with a neutral fallback
 - [x] Generate descriptive term counts and representative embedding IDs offline
 
 ### 8.2 UMAP Dimensionality Reduction
 
-- [ ] Run UMAP on high-dimensional embeddings to produce 2D coordinates
-- [ ] Store 2D coordinates for visualization only — never use for similarity search
-- [ ] Support incremental coordinate updates as catalogue grows
-- [ ] Validate that UMAP layout is visually coherent
+- [x] Run UMAP on high-dimensional embeddings to produce 2D coordinates
+- [x] Store 2D coordinates on isolated PostgreSQL for visualization only — never use for similarity search
+- [x] Support append-only layout extensions on new cluster versions
+- [x] Inspect the real preview and measure local overlap. See [results](docs/PROJECT_PLAN.md#82-projection-preview).
+- [ ] Approve and deploy projection storage, publish and verify the first development layout
 
 ### 8.3 Movie Universe API
 
@@ -1106,7 +1107,7 @@ Phase 6 implementation is complete with these limitations. No additional generat
 - [ ] Tests for embedding generation output shape and type
 - [ ] Tests for cosine similarity computation correctness
 - [ ] Tests for HDBSCAN clustering (non-trivial output on test data)
-- [ ] Tests for UMAP coordinate generation (2D output, correct count)
+- [x] Tests for UMAP coordinate generation (2D output, correct count)
 - [ ] Tests for scoring formula with known inputs
 
 ### 9.5 Security Audit
