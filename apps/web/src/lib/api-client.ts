@@ -1,5 +1,8 @@
 import {
   ActivityTimelineData,
+  UniverseLegend,
+  UniversePage,
+  UniverseNeighbours,
   ContinueWatchingItem,
   CurrentRecommendations,
   RecommendationBatchDTO,
@@ -115,6 +118,26 @@ class ApiClient {
 
   public getBaseUrl(): string {
     return this.baseUrl;
+  }
+
+  public universeLegend(signal: AbortSignal): Promise<UniverseLegend> {
+    return this.request('/universe/clusters', undefined, signal);
+  }
+
+  public universePage(version: string, page: number, signal: AbortSignal): Promise<UniversePage> {
+    return this.request('/universe/items', { version, page, limit: 500 }, signal);
+  }
+
+  public universeNeighbours(
+    id: string,
+    version: string,
+    signal: AbortSignal,
+  ): Promise<UniverseNeighbours> {
+    return this.request(
+      '/universe/item/' + encodeURIComponent(id) + '/neighbours',
+      { version },
+      signal,
+    );
   }
 
   private async request<T>(

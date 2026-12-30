@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 complete. Phase 8.3 API verified locally. Phase 8.4 visualization next.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 complete. Phase 8.3 API published. Phase 8.4 visualization implemented locally, awaiting review.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -334,7 +334,13 @@ The read-only preview placed all 1,999 titles at distinct positions. Small, comp
 
 ### 8.3 Movie Universe API
 
-The [three read-only routes](ARCHITECTURE.md#movie-universe-api) returned 1,999 unique items over four pages, 80 clusters and 1,255 unassigned points. A single-point viewport and one source's 20 neighbour ranks passed local HTTP checks. PixiJS rendering and the 10,000-point performance target remain for 8.4.
+The [three read-only routes](ARCHITECTURE.md#movie-universe-api) returned 1,999 unique items over four pages, 80 clusters and 1,255 unassigned points. A single-point viewport and one source's 20 neighbour ranks passed local HTTP checks. The map client consumes these routes.
+
+### 8.4 Interactive map
+
+The production web build rendered a synthetic 100 × 100 grid in headless Chrome at 1366 × 850 on Intel UHD Graphics. The test intercepted the API, loaded 20 pages of 500 points and issued a pan movement per animation frame. Two short samples recorded 100 WebGL draw calls each, with average animation-frame rates of 101 and 88 fps and 95th-percentile intervals of 14.0 and 14.1 ms after warm-up. The completed browser check also exercised hover, point selection, neighbour display, zoom controls, search and layout width at 390 px.
+
+These measurements cover synthetic rendering on one machine. Review actual catalogue readability, library highlights and interaction on the intended device before final Phase 8 acceptance. The samples do not establish sustained frame pacing or API latency.
 
 ## 8. Dependencies Between Phases
 

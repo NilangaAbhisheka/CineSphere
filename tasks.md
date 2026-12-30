@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 8 — Movie Universe**                                                      |
-| Current Milestone | 8.2 complete. 8.3 API verified locally. 8.4 visualization next.                   |
+| Current Milestone | 8.3 published. 8.4 map implemented locally, acceptance pending.                   |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -63,7 +63,7 @@ Phase 4  — Statistics and Data Import/Export   ██████████�
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
 Phase 6  — Recommendation Intelligence         Complete with limitations
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
-Phase 8  — Movie Universe                      In progress (8.3 API verified locally)
+Phase 8  — Movie Universe                      In progress (8.4 interactive map)
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
 Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░░░░░░░  0%
 ```
@@ -1050,15 +1050,16 @@ Phase 6 implementation is complete with these limitations. No additional generat
 
 ### 8.4 PixiJS Visualization Frontend
 
-- [ ] Implement PixiJS canvas renderer for the universe map
-- [ ] Render items as points coloured by cluster
-- [ ] Pan and zoom navigation
-- [ ] Hover preview (title, poster thumbnail, cluster)
-- [ ] Click to open detail panel
-- [ ] Show library status as overlay (watched, planning, etc.)
-- [ ] Search and highlight matching items
-- [ ] Filter by genre, cluster, or media type
-- [ ] Performance target: handle 10,000+ points without frame drops
+- [x] Implement PixiJS canvas renderer for the universe map
+- [x] Render items as points coloured by cluster
+- [x] Pan and zoom navigation
+- [x] Hover preview (title, poster thumbnail, cluster)
+- [x] Click to open detail panel
+- [x] Show library status as overlay (watched, planning, etc.)
+- [x] Search and highlight matching items
+- [x] Filter by genre, cluster, or media type
+- [x] [Measure 10,000 synthetic points](docs/PROJECT_PLAN.md#84-interactive-map) in the production web build
+- [ ] Confirm sustained interaction without frame drops and review the real catalogue on the target device
 
 ---
 

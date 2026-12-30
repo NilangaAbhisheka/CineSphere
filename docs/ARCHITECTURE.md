@@ -1,10 +1,10 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 complete. Phase 8.3 API implemented.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 complete. Phase 8.3 API published. Phase 8.4 map implemented locally.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
-> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Phase 6 extends the accepted baseline with diversity, feedback and evaluation. Movie Universe rendering remains pending.
+> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Phase 6 extends the accepted baseline with diversity, feedback and evaluation. The web client renders Movie Universe from the read-only API.
 
 The M1-C administrative workflow supports the explicitly authorized Gate E development policy as well as disposable rehearsal; its lower legacy test path remains disposable-only. Gate F.2 applied the two development receipt/recovery migrations, and Gate G prepared a fresh owner-review package without executing backfill. Gate H subsequently executed the exact approved package successfully; 3,636 excluded catalogue rows remain UNKNOWN. Its transaction, concurrency, authorization and recovery limits are documented in the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). It is not an application runtime path.
 
@@ -721,3 +721,9 @@ NestJS serves the latest successful projection in a read-only, repeatable-read t
 - `GET /api/universe/item/:id/neighbours` takes the point's embedding UUID. It returns the source and up to 20 visible targets in cached cosine rank order. Missing targets leave rank gaps. Map distance never determines relevance.
 
 Items and neighbours include only the local owner's library status as an overlay. Hosted mode skips the library query and omits this field.
+
+### Movie Universe visualization
+
+The Next.js `/universe` route fetches the legend first and pins its version across 500-item pages. A changed total, wrong version, duplicate ID or incomplete page stops the load. The 10,000-item projection limit bounds the client inventory. Filters and title highlighting operate locally. The detail panel reads cached semantic neighbours on demand.
+
+PixiJS loads in the browser. Shared circle textures display cluster colours, grey unassigned points and optional cyan library rings. The renderer draws on changes, including resize, pan and pointer-centred zoom. The searchable title list provides a keyboard path and remains available if graphics initialization fails.

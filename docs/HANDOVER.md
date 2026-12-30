@@ -2,7 +2,7 @@
 
 ## Start here
 
-CineSphere is a single-user, local-first movie and television tracking and recommendation portfolio application. The user owns their library and viewing history. The catalogue, personal tracking, statistics, import/export, content-based recommendations and taste views are implemented. Movie Universe has a published layout and read-only API. Its interactive frontend is pending. Hosted portfolio mode is intended to use curated, anonymized data and read-only views. Multi-tenant accounts, billing and social features are outside scope.
+CineSphere is a single-user, local-first movie and television tracking and recommendation portfolio application. The user owns their library and viewing history. The catalogue, personal tracking, statistics, import/export, content-based recommendations and taste views are implemented. Movie Universe has a published layout and read-only API. Its interactive frontend is implemented locally. Hosted portfolio mode is intended to use curated, anonymized data and read-only views. Multi-tenant accounts, billing and social features are outside scope.
 
 Read [AGENTS.md](../AGENTS.md) and [tasks.md](../tasks.md) first. Use [PROJECT_PLAN.md](PROJECT_PLAN.md) for requirements, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, [DATABASE_DESIGN.md](DATABASE_DESIGN.md) for constraints and [AI_DEVELOPMENT_GUIDE.md](AI_DEVELOPMENT_GUIDE.md) for engineering conventions. Historical proposals and readiness reports describe earlier decisions and are not current authorization.
 
@@ -93,7 +93,7 @@ Phases 1–5 are complete for the approved scope. Phase 6 is complete with the l
 1. **8.1 Clustering** — G (5/2) was published and reconciled on development. Reuse version `c9e77d05-0a58-4c23-a351-b9813238c01b` if still current. It includes 744 grouped titles and 1,255 noise points.
 2. **8.2 Projection** — The [UMAP operator](ARCHITECTURE.md#universe-projection) supports previews and append-only extensions. Development migration and first publication are complete. All 1,999 points matched the approved preview. Coordinates never affect recommendation scores.
 3. **8.3 API** — use the [read-only routes](ARCHITECTURE.md#movie-universe-api) `GET /api/universe/items`, `GET /api/universe/clusters` and `GET /api/universe/item/:id/neighbours` with bounded filtering or viewport/pagination and local library overlays.
-4. **8.4 Visualization** — use PixiJS for pan/zoom, previews, detail panels, search and genre/type/cluster filters. Measure performance against the 10,000-point target.
+4. **8.4 Visualization** — Open `/universe` for the [PixiJS map](ARCHITECTURE.md#movie-universe-visualization). Check the [performance evidence](PROJECT_PLAN.md#84-interactive-map) before claiming the 10,000-point target.
 
 Phase 9 covers QA, performance and reliability. Phase 10 covers deployment and a curated, anonymized read-only portfolio experience. These remain pending. Avoid introducing new infrastructure or changing the accepted embedding and scoring architecture.
 
@@ -101,4 +101,4 @@ Phase 9 covers QA, performance and reliability. Phase 10 covers deployment and a
 
 Start with the current Git baseline and `tasks.md`, then trace the relevant source and tests. Preserve existing user changes. Do not repeat completed embedding campaigns, migrations or acceptance runs to establish context. Treat historical counts as observations. Ask for explicit approval before database mutations, backfills, ingestion, migrations, recommendation generation, feedback writes, snapshot creation, commits or pushes. Never reveal credentials. Separate isolated test work from personal development data.
 
-Continue with 8.4 after approval. Do not repeat clustering or projection deployment. No database change is authorized by this handover.
+Review the interactive map on the target device before closing Phase 8. Do not repeat clustering or projection deployment. No database change is authorized by this handover.

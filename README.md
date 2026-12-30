@@ -49,7 +49,7 @@ CineSphere addresses these problems for a single user who wants to own their ent
 | **For You**            | Hybrid recommendation engine with diversity controls and explanations  | API and saved list UI       |
 | **Taste Profile**      | Structured model of personal viewing preferences                       | Local API and UI            |
 | **Taste Evolution**    | Snapshots of preference changes over time                              | Local API and UI            |
-| **Movie Universe**     | Interactive 2D semantic map of movies powered by embeddings and PixiJS | Planned (Phase 8)           |
+| **Movie Universe**     | Interactive 2D semantic map of movies powered by embeddings and PixiJS | Implemented (Phase 8)       |
 | **Statistics**         | Personal viewing analytics, summary cards, and SVG charts              | Implemented (Phase 4.1–4.3) |
 | **Import / Export**    | JSON and CSV data portability (Full-fidelity JSON & flat RFC 4180 CSV) | Implemented (Phase 4.4–4.5) |
 | **Observability**      | `pipeline_runs` operational tracking for batch & import workflows      | Implemented (Pre-Stage 5.1) |
@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8.1 published 80 groups across the 1,999-title inventory, including 1,255 unassigned titles. Phase 8.2 published all 1,999 UMAP points. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. The interactive map is next. See [the handover](docs/HANDOVER.md).
+**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8.1 published 80 groups across the 1,999-title inventory, including 1,255 unassigned titles. Phase 8.2 published all 1,999 UMAP points. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. Open **Universe** at `/universe` to explore the PixiJS map, search titles and inspect semantic neighbours. See [the handover](docs/HANDOVER.md).
 
 **What exists & is verified:**
 
@@ -469,7 +469,7 @@ Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The
 - Data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Explicit recommendation click tracking
 - Phase 7 optional local LLM integration via Ollama (deferred)
-- Phase 8 Movie Universe API (implemented) and PixiJS visualization (planned)
+- Phase 8 Movie Universe API and interactive PixiJS visualization
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening
 - Phase 10 hosted deployment and portfolio preparation
 

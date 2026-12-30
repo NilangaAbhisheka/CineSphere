@@ -12,6 +12,7 @@ export function Navbar() {
     { label: 'Dashboard', href: '/' },
     { label: 'Discover', href: '/discover' },
     { label: 'For You', href: '/recommendations' },
+    { label: 'Universe', href: '/universe' },
     { label: 'My Library', href: '/library' },
     { label: 'Statistics', href: '/statistics' },
   ];
