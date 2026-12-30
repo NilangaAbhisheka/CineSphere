@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred; Phase 8 is next pending approval.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 offline clustering implemented, catalogue evaluation pending.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -284,7 +284,7 @@ Phase 6 functional acceptance passed with limitations. Two approved batches demo
 | 5     | Recommendation Engine Foundation | First personalized batch verified and accepted with limitations.                                         | Complete                  |
 | 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Complete with limitations |
 | 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Deferred                  |
-| 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Planned                   |
+| 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Active                    |
 | 9     | Testing, Security and QA         | Full test coverage, security audit, performance validation                                               | Planned                   |
 | 10    | Deployment and Portfolio Prep    | Anonymization, hosted deployment, portfolio documentation                                                | Planned                   |
 

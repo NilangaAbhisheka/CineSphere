@@ -6,14 +6,14 @@
 
 ## Project Overview
 
-| Field             | Value                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------- |
-| Project           | CineSphere                                                                          |
-| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform   |
-| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package              |
-| Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                             |
-| Current Milestone | Phase 6 complete with limitations. Phase 7 deferred; Phase 8 next pending approval. |
-| Last Updated      | 2026-12-30                                                                          |
+| Field             | Value                                                                             |
+| ----------------- | --------------------------------------------------------------------------------- |
+| Project           | CineSphere                                                                        |
+| Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
+| Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
+| Phase             | **Phase 8 — Movie Universe**                                                      |
+| Current Milestone | 8.1 offline clustering implemented. Catalogue evaluation and storage pending.     |
+| Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -63,7 +63,7 @@ Phase 4  — Statistics and Data Import/Export   ██████████�
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
 Phase 6  — Recommendation Intelligence         Complete with limitations
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
-Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
+Phase 8  — Movie Universe                      In progress (8.1 offline pipeline)
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
 Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░░░░░░░  0%
 ```
@@ -1025,11 +1025,11 @@ Phase 6 implementation is complete with these limitations. No additional generat
 
 ### 8.1 Clustering Pipeline
 
-- [ ] Implement HDBSCAN clustering on high-dimensional embeddings (`ml/clustering/`)
+- [x] Implement HDBSCAN clustering on high-dimensional embeddings (`ml/clustering/`)
 - [ ] Tune HDBSCAN parameters (`min_cluster_size`, `min_samples`) on real data
 - [ ] Store cluster assignments in the database
-- [ ] Generate cluster labels (keyword-based or LLM-assisted where available)
-- [ ] Generate cluster descriptions
+- [x] Generate keyword and genre labels offline with a neutral fallback
+- [x] Generate descriptive term counts and representative embedding IDs offline
 
 ### 8.2 UMAP Dimensionality Reduction
 

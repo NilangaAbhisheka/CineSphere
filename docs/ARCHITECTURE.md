@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred; Phase 8 planned.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 offline clustering implemented.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -46,7 +46,7 @@ flowchart TD
     subgraph MLLayer["Python ML Inference CLI\n(ml/) — stateless JSONL subprocess"]
         EmbedGen["Embedding Inference\n(all-mpnet-base-v2, 768d)"]
         Preferences["Preference signals"]
-        Clustering["HDBSCAN Clustering\n(planned)"]
+        Clustering["HDBSCAN Clustering\n(offline)"]
         UMAP["UMAP 2D Reduction\n(viz only, planned)"]
         TasteProfiling["Taste Profiling\n(planned)"]
     end
@@ -169,9 +169,9 @@ flowchart TD
 
 ---
 
-### 2.4 Python ML Package — `ml/` [Benchmark Tooling Implemented; Production Algorithms Pending]
+### 2.4 Python ML Package — `ml/` [Offline computation]
 
-**Technology:** Python 3.12, Pytest, Ruff (active); Sentence Transformers, scikit-learn, HDBSCAN, UMAP-learn (planned)
+**Technology:** Python 3.12, Pytest, Ruff, Sentence Transformers and scikit-learn HDBSCAN. UMAP remains planned.
 
 **Active Baseline & Implemented Tooling:**
 
@@ -685,6 +685,13 @@ flowchart LR
     Role --> PBI
 ```
 
-## Planned Movie Universe boundary
+## Movie Universe clustering
 
-Phase 8 can proceed without the optional Phase 7 Ollama integration. The proposed offline HDBSCAN pipeline uses original 768-dimensional embeddings and keyword-derived labels. UMAP coordinates are stored separately for visualization only. NestJS will serve bounded item, cluster and neighbour queries to a PixiJS view with filters and library overlays. Persistence and migrations require a separate design decision. See the [handover](HANDOVER.md) for the implementation sequence.
+Phase 8.1 Unit 1 runs offline with `python ml/scripts/cluster_catalogue.py` from the repository root using the ML or CI dependencies. It consumes one newline-terminated UTF-8 JSON object per line on stdin. The caller supplies eligible records and closes stdin. The CLI has no database access.
+
+- The header requires `version` set to `clustering-v1`, the pinned `modelName` and `modelVersion`, `count` (2–10,000), `minClusterSize` (2–count) and `minSamples` (1–count, including the point itself).
+- Exactly that many items follow. Each contains UUIDs `embeddingId` and `mediaId`, `mediaType` (MOVIE or TV), `metadataRevision`, lowercase SHA-256 `contentHash`, `title`, string arrays `genres` and `keywords`, and a finite unit-length 768-value `embedding`. Limits are 1 MiB per line and 256 MiB total. The complete inventory must fit in memory.
+- One scikit-learn HDBSCAN fit uses Euclidean distance and excess of mass on the original vectors in embedding UUID order. Each group takes its number in first-member order. The closest members to the mean direction supply up to five representative IDs. Repeated terms enriched over the inventory supply labels, with genre and numbered fallbacks.
+- Stdout contains cluster records, one assignment per embedding (null cluster for noise), then a summary with sizes, noise count, configuration and library versions. The input digest covers UUID-sorted validated item JSON serialized by Pydantic with LF after each item. Retain the header alongside the digest. Require exit zero, a final summary and matching identities and counts before consuming any output.
+
+Only synthetic inputs have been tested. NestJS eligibility checks, real catalogue evaluation and versioned persistence remain pending. UMAP will provide visualization coordinates separately. Neither clustering nor recommendation scoring depends on Ollama.

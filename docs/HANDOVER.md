@@ -88,9 +88,9 @@ Use focused Jest tests for changed services, `pnpm typecheck`, `pnpm lint` and `
 
 Phases 1–5 are complete for the approved scope. Phase 6 is complete with the limitations above. **Phase 7 is deferred**, not cancelled or implemented. It covers an optional Ollama client with health checks, conversational discovery, enhanced taste descriptions and LLM-assisted mood discovery. Core recommendations must work without Ollama, and hosted mode must not call it.
 
-**Phase 8 is next**, subject to owner approval to begin implementation. It depends on the existing Phase 5 embeddings, not Ollama. No clustering or UMAP implementation is claimed today. The recommended sequence is:
+**Phase 8.1 is underway.** The [offline Python CLI](ARCHITECTURE.md#movie-universe-clustering) has synthetic test coverage. It consumes Phase 5 vectors independently of Ollama.
 
-1. **8.1 Clustering** — inspect eligible vectors, implement offline HDBSCAN over the original 768-dimensional embeddings, evaluate noise and representative titles, derive initial keyword labels, and design versioned persistence. Review any required migration separately.
+1. **8.1 Clustering** — next integrate eligible vector retrieval through NestJS. Evaluate HDBSCAN settings, noise, labels and representative titles on an authorized inventory before designing versioned persistence. Review any required migration separately.
 2. **8.2 Projection** — compute reproducible UMAP 2D coordinates, store them separately from embeddings, evaluate layout stability and define handling for new titles. Coordinates never affect recommendation scores.
 3. **8.3 API** — expose planned `GET /api/universe/items`, `GET /api/universe/clusters` and `GET /api/universe/item/:id/neighbours` with bounded filtering or viewport/pagination and local library overlays.
 4. **8.4 Visualization** — use PixiJS for pan/zoom, previews, detail panels, search and genre/type/cluster filters. Measure performance against the 10,000-point target.
@@ -101,4 +101,4 @@ Phase 9 covers QA, performance and reliability. Phase 10 covers deployment and a
 
 Start with the current Git baseline and `tasks.md`, then trace the relevant source and tests. Preserve existing user changes. Do not repeat completed embedding campaigns, migrations or acceptance runs to establish context. Treat historical counts as observations. Ask for explicit approval before database mutations, backfills, ingestion, migrations, recommendation generation, feedback writes, snapshot creation, commits or pushes. Never reveal credentials. Separate isolated test work from personal development data.
 
-The next requested implementation should be Phase 8.1, with focused tests and a proportionate review of clustering quality and persistence needs. Present the proposed commit for approval. This handover itself grants no authority to start Phase 8 or change the database.
+Phase 8.1 Unit 2 requires separate approval for integration and real catalogue evaluation. No database change is authorized by this handover.
