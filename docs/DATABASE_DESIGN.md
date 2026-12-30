@@ -49,8 +49,8 @@
 | `ClusterVersion`           | Published HDBSCAN input, configuration and counts.                                                    | Deployed (8.1)          |
 | `ClusterAssignment`        | Versioned memberships, including explicit noise.                                                      | Deployed (8.1)          |
 | `Cluster`                  | Version-local number, label, description and representatives.                                         | Deployed (8.1)          |
-| `UniverseProjection`       | Versioned UMAP settings and pipeline run.                                                             | Tested in isolation     |
-| `UniversePoint`            | Display coordinates and anchor flag.                                                                  | Tested in isolation     |
+| `UniverseProjection`       | Versioned UMAP settings and pipeline run.                                                             | Deployed in development |
+| `UniversePoint`            | Display coordinates and anchor flag.                                                                  | Deployed in development |
 | `RecommendationBatch`      | One generated list with owner, algorithm and scoring configuration.                                   | Implemented             |
 | `RecommendationRecord`     | One immutable ranked title snapshot with reason and score breakdown.                                  | Implemented             |
 | `RecommendationImpression` | One confirmed display event.                                                                          | Implemented             |
@@ -1295,4 +1295,4 @@ Operational telemetry and BI reporting are strictly isolated from personal libra
 
 ## Phase 8 persistence boundary
 
-Versioned clustering is defined in sections 3.18 and 3.19. The isolated 8.2 migration `20270101010000_universe_projections` adds `universe_projections` (one per cluster version with a unique pipeline run, optional parent and JSON configuration) and `universe_points` (one integer x/y pair in millionths and an anchor flag per version and embedding). A composite foreign key binds each point to an assignment, including noise. No development deployment yet. Keep projection coordinates separate from semantic vectors. See the [handover](HANDOVER.md).
+Versioned clustering is defined in sections 3.18 and 3.19. The deployed 8.2 migration `20270101010000_universe_projections` adds `universe_projections` (one per cluster version with a unique pipeline run, optional parent and JSON configuration) and `universe_points` (one integer x/y pair in millionths and an anchor flag per version and embedding). A composite foreign key binds each point to an assignment, including noise. The initial layout contains 1,999 anchors. The read-only API uses existing tables. Keep projection coordinates separate from semantic vectors. See the [handover](HANDOVER.md).

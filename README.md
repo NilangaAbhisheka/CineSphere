@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8.1 published 80 groups across the 1,999-title inventory, including 1,255 unassigned titles. Phase 8.2 has a [UMAP preview](docs/ARCHITECTURE.md#universe-projection). Development projection storage and the interactive map remain pending. See [the handover](docs/HANDOVER.md).
+**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8.1 published 80 groups across the 1,999-title inventory, including 1,255 unassigned titles. Phase 8.2 published all 1,999 UMAP points. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. The interactive map is next. See [the handover](docs/HANDOVER.md).
 
 **What exists & is verified:**
 
@@ -469,7 +469,7 @@ Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The
 - Data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Explicit recommendation click tracking
 - Phase 7 optional local LLM integration via Ollama (deferred)
-- Phase 8 Movie Universe API and PixiJS visualization (planned)
+- Phase 8 Movie Universe API (implemented) and PixiJS visualization (planned)
 - Phase 9 comprehensive security audit, fuzzing, and QA hardening
 - Phase 10 hosted deployment and portfolio preparation
 

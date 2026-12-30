@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { UniverseModule } from './universe/universe.module.js';
 import { CatalogueScheduler } from './tmdb/catalogue.scheduler.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -28,6 +29,7 @@ import { ObservabilityModule } from './observability/observability.module.js';
     CatalogueModule,
     LibraryModule,
     RecommendationsModule,
+    UniverseModule,
     DashboardModule,
     StatsModule,
     ImportModule,

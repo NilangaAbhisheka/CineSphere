@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 preview evaluated. Development projection deployment pending.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 complete. Phase 8.3 API verified locally. Phase 8.4 visualization next.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -330,7 +330,11 @@ All 80 G display labels were distinct after qualification. Representative checks
 
 ### 8.2 Projection preview
 
-The read-only preview placed all 1,999 titles at distinct positions. Small, compact groups were visible alongside overlapping regions and scattered noise. Of 744 assigned titles, 434 (58.33%) had a nearest map point in the same group. Of 19,990 directed semantic top-ten links, 6,493 (32.48%) also appeared among the closest ten map points. These are layout diagnostics on one inventory. Use the original vectors and similarity cache for semantic neighbours. Development projection storage and publication remain pending.
+The read-only preview placed all 1,999 titles at distinct positions. Small, compact groups were visible alongside overlapping regions and scattered noise. Of 744 assigned titles, 434 (58.33%) had a nearest map point in the same group. Of 19,990 directed semantic top-ten links, 6,493 (32.48%) also appeared among the closest ten map points. These are layout diagnostics on one inventory. Use the original vectors and similarity cache for semantic neighbours. Development publication `9c29402b-20b7-4732-8450-d59326a18026` succeeded. Read-only reconciliation matched every embedding ID, coordinate pair and anchor flag to the preview. All 34 pre-existing table fingerprints matched after excluding the new migration and projection run.
+
+### 8.3 Movie Universe API
+
+The [three read-only routes](ARCHITECTURE.md#movie-universe-api) returned 1,999 unique items over four pages, 80 clusters and 1,255 unassigned points. A single-point viewport and one source's 20 neighbour ranks passed local HTTP checks. PixiJS rendering and the 10,000-point performance target remain for 8.4.
 
 ## 8. Dependencies Between Phases
 

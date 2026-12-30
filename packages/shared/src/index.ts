@@ -9,3 +9,4 @@ export * from './types/dashboard.js';
 export * from './types/stats.js';
 export * from './types/import.js';
 export * from './types/embedding.js';
+export * from './types/universe.js';

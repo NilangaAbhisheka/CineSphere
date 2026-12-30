@@ -1,10 +1,10 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 preview implemented.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 complete. Phase 8.3 API implemented.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
-> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Phase 6 extends the accepted baseline with diversity, feedback and evaluation. Movie Universe remains pending.
+> This document describes the CineSphere system architecture. Phases 1–4, Stage 5.0, the observability foundation, Stage 5.1 M1-A schema/provenance/integrity work, and M1-B read-only provenance-audit tooling are implemented. M1-C has a guarded TMDB-only administrative implementation; Gate H completed and independently verified its separately owner-approved development backfill of 1,999 rows in 40 chunks with accepted limitations. Synthetic provenance work remains deferred. Stage 5.1 generation and verification are complete for the TMDB scope. Phase 6 extends the accepted baseline with diversity, feedback and evaluation. Movie Universe rendering remains pending.
 
 The M1-C administrative workflow supports the explicitly authorized Gate E development policy as well as disposable rehearsal; its lower legacy test path remains disposable-only. Gate F.2 applied the two development receipt/recovery migrations, and Gate G prepared a fresh owner-review package without executing backfill. Gate H subsequently executed the exact approved package successfully; 3,636 excluded catalogue rows remain UNKNOWN. Its transaction, concurrency, authorization and recovery limits are documented in the [M1-C runbook](STAGE_5_1_M1_C_FEASIBILITY_AND_RUNBOOK.md). It is not an application runtime path.
 
@@ -47,7 +47,7 @@ flowchart TD
         EmbedGen["Embedding Inference\n(all-mpnet-base-v2, 768d)"]
         Preferences["Preference signals"]
         Clustering["HDBSCAN Clustering\n(offline)"]
-        UMAP["UMAP 2D Reduction\n(viz only, planned)"]
+        UMAP["UMAP 2D Reduction\n(viz only)"]
         TasteProfiling["Taste Profiling\n(planned)"]
     end
 
@@ -171,7 +171,7 @@ flowchart TD
 
 ### 2.4 Python ML Package — `ml/` [Offline computation]
 
-**Technology:** Python 3.12, Pytest, Ruff, Sentence Transformers and scikit-learn HDBSCAN. UMAP remains planned.
+**Technology:** Python 3.12, Pytest, Ruff, Sentence Transformers and scikit-learn HDBSCAN. UMAP supplies the map layout.
 
 **Active Baseline & Implemented Tooling:**
 
@@ -711,3 +711,13 @@ From the root use `pnpm --filter @cinesphere/api project:universe --preview <dat
 The stateless Python worker checks the ordered cluster input digest and projects all 30 to 10,000 original unit vectors, including noise. UMAP 0.6.1 uses cosine distance, 15 neighbours, minimum distance 0.1, compatibility layout, one thread and seed 42 for fit and transform. Coordinates are signed integer millionths to preserve exact positions through JSON and PostgreSQL. Divide both axes by 1,000,000 for layout units. Semantic neighbours always come from the high-dimensional system.
 
 To extend a map, first publish a new cluster inventory containing all previous items unchanged plus additions. Supply the prior cluster run as parent. The worker recomputes the original anchor fit in UUID order, checks exact positions at stored precision, preserves previous points and transforms only additions. This saves layout movement, not fit time. For removals, changed records or anchor drift, review a fresh layout without a parent. Reproducibility across different numerical environments is not guaranteed.
+
+### Movie Universe API
+
+NestJS serves the latest successful projection in a read-only, repeatable-read transaction per request. Pass the returned `version` (cluster run UUID) to pin the layout across calls. Missing maps or unavailable source IDs return 404. Catalogue visibility and library status remain current even with a pinned layout.
+
+- `GET /api/universe/items` returns points in embedding UUID order with titles, genres, posters, catalogue IDs, cluster numbers and coordinates in layout units. Use `page` (from 1), `limit` (default 100, maximum 500), inclusive `bbox=minX,minY,maxX,maxY`, `mediaType=movie|tv`, `cluster` (0 selects unassigned points), `genre` (exact name) and `q` (title substring). Both text filters ignore case.
+- `GET /api/universe/clusters` returns versioned labels, descriptions, stable CSS colours and published sizes, including a separate noise count. Sizes describe the original layout. Item totals reflect filters and exclude removed, stale or replaced embeddings.
+- `GET /api/universe/item/:id/neighbours` takes the point's embedding UUID. It returns the source and up to 20 visible targets in cached cosine rank order. Missing targets leave rank gaps. Map distance never determines relevance.
+
+Items and neighbours include only the local owner's library status as an overlay. Hosted mode skips the library query and omits this field.

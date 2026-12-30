@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 8 — Movie Universe**                                                      |
-| Current Milestone | 8.1 complete. 8.2 projection tested. Development deployment pending.              |
+| Current Milestone | 8.2 complete. 8.3 API verified locally. 8.4 visualization next.                   |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -63,7 +63,7 @@ Phase 4  — Statistics and Data Import/Export   ██████████�
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
 Phase 6  — Recommendation Intelligence         Complete with limitations
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
-Phase 8  — Movie Universe                      In progress (8.2 projection)
+Phase 8  — Movie Universe                      In progress (8.3 API verified locally)
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
 Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░░░░░░░  0%
 ```
@@ -1039,14 +1039,14 @@ Phase 6 implementation is complete with these limitations. No additional generat
 - [x] Store 2D coordinates on isolated PostgreSQL for visualization only — never use for similarity search
 - [x] Support append-only layout extensions on new cluster versions
 - [x] Inspect the real preview and measure local overlap. See [results](docs/PROJECT_PLAN.md#82-projection-preview).
-- [ ] Approve and deploy projection storage, publish and verify the first development layout
+- [x] Deploy projection storage and reconcile all 1,999 development coordinates and anchor flags against the preview
 
 ### 8.3 Movie Universe API
 
-- [ ] `GET /api/universe/items` — paginated item list with 2D coordinates and cluster
-- [ ] `GET /api/universe/clusters` — cluster list with labels and colour assignments
-- [ ] `GET /api/universe/item/:id/neighbours` — nearest neighbours for detail panel
-- [ ] Support bounding-box queries for viewport-based loading
+- [x] `GET /api/universe/items` — paginated item list with 2D coordinates and cluster
+- [x] `GET /api/universe/clusters` — cluster list with labels and colour assignments
+- [x] `GET /api/universe/item/:id/neighbours` — nearest neighbours for detail panel
+- [x] Support bounding-box queries for viewport-based loading
 
 ### 8.4 PixiJS Visualization Frontend
 
