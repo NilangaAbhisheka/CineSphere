@@ -354,7 +354,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8.1 published 80 groups across the 1,999-title inventory, including 1,255 unassigned titles. Phase 8.2 published all 1,999 UMAP points. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. Open **Universe** at `/universe` to explore the PixiJS map, search titles and inspect semantic neighbours. See [the handover](docs/HANDOVER.md).
+**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8 is complete with [documented limitations](docs/PROJECT_PLAN.md#84-interactive-map). Phase 9 testing, security and QA is underway. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. Open **Universe** at `/universe` to explore the PixiJS map, search titles and inspect semantic neighbours. See [the handover](docs/HANDOVER.md).
 
 **What exists & is verified:**
 

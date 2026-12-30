@@ -90,7 +90,7 @@ export class TmdbService {
     const mapped = TmdbMapper.mapMovie(rawMovie);
     const { id, syncedAt } = await this.catalogueRepo.saveMovie(mapped);
 
-    this.logger.log(`Successfully ingested movie "${mapped.title}" (TMDB ${tmdbId}) -> DB ${id}`);
+    this.logger.log(`Successfully ingested movie (TMDB ${tmdbId}).`);
 
     return {
       id,
@@ -137,16 +137,13 @@ export class TmdbService {
         );
         totalEpisodes += episodeCount;
         seasonsSaved++;
-      } catch (seasonErr: unknown) {
-        const error = seasonErr as Error;
-        this.logger.warn(
-          `Could not fetch/persist season ${s.seasonNumber} for show ${tmdbId}: ${error.message}`,
-        );
+      } catch {
+        this.logger.warn(`Could not fetch/persist season ${s.seasonNumber} for show ${tmdbId}.`);
       }
     }
 
     this.logger.log(
-      `Successfully ingested TV show "${mappedShow.name}" (TMDB ${tmdbId}) -> ${seasonsSaved}/${mappedShow.seasons.length} seasons, ${totalEpisodes} episodes`,
+      `Successfully ingested TV show (TMDB ${tmdbId}) -> ${seasonsSaved}/${mappedShow.seasons.length} seasons, ${totalEpisodes} episodes`,
     );
 
     const isPartial = seasonsSaved < mappedShow.seasons.length;
@@ -172,7 +169,7 @@ export class TmdbService {
     year?: number,
     primaryReleaseYear?: number,
   ): Promise<TmdbSearchResponse<TmdbMovieSearchResult>> {
-    this.logger.log(`Searching TMDB movies with query="${query}", page=${page}...`);
+    this.logger.log(`Searching TMDB movies, page=${page}...`);
 
     const params: Record<string, string | number | boolean | undefined> = {
       query,
@@ -206,7 +203,7 @@ export class TmdbService {
     includeAdult: boolean = false,
     firstAirDateYear?: number,
   ): Promise<TmdbSearchResponse<TmdbTvSearchResult>> {
-    this.logger.log(`Searching TMDB TV shows with query="${query}", page=${page}...`);
+    this.logger.log(`Searching TMDB TV shows, page=${page}...`);
 
     const params: Record<string, string | number | boolean | undefined> = {
       query,

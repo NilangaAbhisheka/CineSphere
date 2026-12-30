@@ -166,79 +166,83 @@ export class TmdbHttpClient {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
+      let response: Response;
+      let readingBody = false;
       try {
-        const response = await fetch(url, {
+        response = await fetch(url, {
           method: 'GET',
           headers: this.getHeaders(),
           signal: controller.signal,
         });
-
-        clearTimeout(timeoutId);
-
         if (response.ok) {
+          readingBody = true;
           return (await response.json()) as T;
         }
-
-        const status = response.status;
-
-        // Non-retryable client errors (400, 401, 403, 404)
-        if (status === 401 || status === 403) {
-          throw new Error(
-            `TMDB authentication failed (HTTP ${status}). Please verify your credentials.`,
-          );
-        }
-        if (status === 404) {
-          throw new Error(`Resource not found on TMDB (HTTP 404): ${cleanEndpoint}`);
-        }
-        if (status >= 400 && status < 500 && status !== 429) {
-          throw new Error(`TMDB request rejected with client error (HTTP ${status}).`);
-        }
-
-        // Retryable: 429 (Rate Limit) or 5xx (Server Error)
-        if (attempt < maxRetries) {
-          let delayMs = Math.pow(2, attempt) * 500; // Exponential backoff: 500ms, 1000ms, 2000ms...
-
-          if (status === 429) {
-            const retryAfterHeader = response.headers.get('Retry-After');
-            if (retryAfterHeader) {
-              const seconds = parseInt(retryAfterHeader, 10);
-              if (!isNaN(seconds) && seconds > 0) {
-                delayMs = seconds * 1000;
-              }
-            }
-            this.logger.warn(
-              `TMDB rate limit encountered (429). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries}).`,
-            );
-          } else {
-            this.logger.warn(
-              `TMDB server error (HTTP ${status}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries}).`,
-            );
-          }
-
-          await this.sleep(delayMs);
-          attempt++;
-          continue;
-        }
-
-        throw new Error(`TMDB request failed with status ${status} after ${maxRetries} retries.`);
-      } catch (err: unknown) {
-        clearTimeout(timeoutId);
-
-        const error = err as Error;
-        const isAbort = error.name === 'AbortError' || error.message?.includes('aborted');
-
-        if (attempt < maxRetries && (isAbort || error.message?.includes('fetch failed'))) {
-          const delayMs = Math.pow(2, attempt) * 500;
+      } catch (error: unknown) {
+        const timedOut =
+          controller.signal.aborted ||
+          (error instanceof Error &&
+            (error.name === 'AbortError' || error.message.includes('aborted')));
+        const retryable =
+          timedOut || (error instanceof Error && error.message.includes('fetch failed'));
+        if (retryable && attempt < maxRetries) {
+          clearTimeout(timeoutId);
+          const delayMs = 2 ** attempt * 500;
           this.logger.warn(
-            `Network failure or timeout (${error.message}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries}).`,
+            `Network failure or timeout. Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries}).`,
           );
           await this.sleep(delayMs);
           attempt++;
           continue;
         }
-
-        throw error;
+        if (timedOut) throw new Error('TMDB request timed out');
+        throw new Error(readingBody ? 'Invalid TMDB response' : 'TMDB network error');
+      } finally {
+        clearTimeout(timeoutId);
       }
+
+      const status = response.status;
+
+      // Non-retryable client errors (400, 401, 403, 404)
+      if (status === 401 || status === 403) {
+        throw new Error(
+          `TMDB authentication failed (HTTP ${status}). Please verify your credentials.`,
+        );
+      }
+      if (status === 404) {
+        throw new Error(`Resource not found on TMDB (HTTP 404): ${cleanEndpoint}`);
+      }
+      if (status >= 400 && status < 500 && status !== 429) {
+        throw new Error(`TMDB request rejected with client error (HTTP ${status}).`);
+      }
+
+      // Retryable: 429 (Rate Limit) or 5xx (Server Error)
+      if (attempt < maxRetries) {
+        let delayMs = Math.pow(2, attempt) * 500; // Exponential backoff: 500ms, 1000ms, 2000ms...
+
+        if (status === 429) {
+          const retryAfterHeader = response.headers.get('Retry-After');
+          if (retryAfterHeader) {
+            const seconds = parseInt(retryAfterHeader, 10);
+            if (!isNaN(seconds) && seconds > 0) {
+              delayMs = seconds * 1000;
+            }
+          }
+          this.logger.warn(
+            `TMDB rate limit encountered (429). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries}).`,
+          );
+        } else {
+          this.logger.warn(
+            `TMDB server error (HTTP ${status}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries}).`,
+          );
+        }
+
+        await this.sleep(delayMs);
+        attempt++;
+        continue;
+      }
+
+      throw new Error(`TMDB request failed with status ${status} after ${maxRetries} retries.`);
     }
 
     throw new Error(`TMDB request failed after maximum retries.`);

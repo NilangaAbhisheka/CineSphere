@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   TMDB_MAX_CONCURRENCY,
@@ -71,6 +72,41 @@ describe('TmdbHttpClient', () => {
   // Error handling and retries (existing behavior preserved)
   // ---------------------------------------------------------------------------
   describe('Error handling and retries', () => {
+    it('covers a stalled response body with the request deadline', async () => {
+      jest.spyOn(global, 'fetch').mockImplementation(
+        async (_, options) =>
+          ({
+            ok: true,
+            json: () =>
+              new Promise((resolve, reject) => {
+                const fallback = setTimeout(() => resolve('late response'), 200);
+                options?.signal?.addEventListener('abort', () => {
+                  clearTimeout(fallback);
+                  reject(new DOMException('aborted', 'AbortError'));
+                });
+              }),
+          }) as Response,
+      );
+      await expect(client.get('/movie/1', {}, { timeoutMs: 20, maxRetries: 0 })).rejects.toThrow(
+        'TMDB request timed out',
+      );
+    });
+
+    it('redacts transport failures from retry warnings and final errors', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      jest.spyOn(global, 'fetch').mockRejectedValue(new Error('fetch failed private-query'));
+      await expect(client.get('/search/movie', {}, { maxRetries: 1 })).rejects.toThrow(
+        'TMDB network error',
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('private-query');
+    });
+
+    it('does not propagate upstream parser diagnostics', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValue(new Response('private-query'));
+      await expect(client.get('/movie/1')).rejects.toThrow('Invalid TMDB response');
+    });
+
     it('returns JSON response on 200 OK', async () => {
       jest.spyOn(global, 'fetch').mockResolvedValueOnce({
         ok: true,

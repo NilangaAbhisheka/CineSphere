@@ -26,17 +26,23 @@ export function getTmdbImageUrl(
   return `${TMDB_IMAGE_BASE_URL}/${size}${cleanPath}`;
 }
 
+function placeholderTitle(title: string): string {
+  // Truncate by code point before escaping to keep surrogate pairs and XML entities intact.
+  return Array.from(title)
+    .slice(0, 40)
+    .join('')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 /**
  * Returns an inline SVG data URI representing a placeholder poster artwork
  * when a title has no poster image on TMDB.
  */
 export function getPosterPlaceholderUrl(title: string = 'No Image Available'): string {
-  const safeTitle = title
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .slice(0, 40);
+  const safeTitle = placeholderTitle(title);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="750" viewBox="0 0 500 750" fill="none">
     <rect width="500" height="750" fill="#0f172a"/>
@@ -62,12 +68,7 @@ export function getPosterPlaceholderUrl(title: string = 'No Image Available'): s
  * when a title has no backdrop image on TMDB.
  */
 export function getBackdropPlaceholderUrl(title: string = 'No Backdrop Available'): string {
-  const safeTitle = title
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .slice(0, 40);
+  const safeTitle = placeholderTitle(title);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" fill="none">
     <rect width="1280" height="720" fill="#0b1120"/>

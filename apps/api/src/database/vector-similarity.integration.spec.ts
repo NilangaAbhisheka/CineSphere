@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { CandidateService } from '../library/candidate.service.js';
 import { PreferenceService } from '../library/preference.service.js';
 import { ScoringService } from '../library/scoring.service.js';
+import { RecommendationsService } from '../recommendations/recommendations.service.js';
 import { SingleUserBootstrap } from './single-user-bootstrap.js';
 import {
   EMBEDDING_DIMENSIONS,
@@ -466,6 +467,84 @@ describe('exact pgvector similarity', () => {
       });
       expect(await pool(2)).toEqual(all.slice(1));
       expect(await stored()).toEqual([]);
+    } finally {
+      await db.user.delete({ where: { id: user.id } });
+    }
+  });
+
+  it('publishes a ranked batch with telemetry and reads it back without retaining fixture history', async () => {
+    const user = await db.user.create({ data: {} });
+    try {
+      const source = await fixture('MOVIE', 1, 0);
+      const first = await fixture('TV', 1, 0);
+      const second = await fixture('MOVIE', 0, 1);
+      await fixture('TV', 1, 0, { stale: true });
+      await db.userLibraryEntry.create({
+        data: {
+          userId: user.id,
+          mediaType: 'MOVIE',
+          movieId: source,
+          status: 'COMPLETED',
+          personalRating: 9,
+        },
+      });
+      const owner = { getUserId: () => user.id } as SingleUserBootstrap;
+      const [record] = await repository.embeddings.preferenceSnapshot(user.id);
+      const candidates = new CandidateService(
+        { current: async () => ({ positive: record.embedding }) } as unknown as PreferenceService,
+        repository,
+        owner,
+      );
+      const config = new ConfigService();
+      const scoring = new ScoringService(candidates, repository, owner, config);
+      const rollback = new Error('ROLLBACK_GENERATION');
+      await expect(
+        db.$transaction(
+          async (tx) => {
+            // Immutable history cannot be deleted. Bind publication and telemetry to this
+            // rollback-only transaction while ranking reads the committed synthetic fixtures.
+            const client = {
+              recommendationBatch: tx.recommendationBatch,
+              recommendationRecord: tx.recommendationRecord,
+              $transaction: (publish: (transaction: typeof tx) => Promise<unknown>) => publish(tx),
+            } as unknown as PrismaService;
+            const tracker = new PipelineTrackingService(tx as unknown as PrismaService);
+            const start = jest.spyOn(tracker, 'startRun');
+            const service = new RecommendationsService(
+              client,
+              owner,
+              scoring,
+              repository,
+              tracker,
+              config,
+            );
+            const batch = await service.generate({ diversityMode: 'balanced', limit: 2 });
+            expect(batch).toMatchObject({
+              status: 'READY',
+              diversityMode: 'balanced',
+              items: [
+                { rank: 1, mediaId: first, mediaType: 'tv' },
+                { rank: 2, mediaId: second, mediaType: 'movie' },
+              ],
+            });
+            expect(batch.items[0].score.totalScore).toBeGreaterThan(
+              batch.items[1].score.totalScore,
+            );
+            expect(await service.current()).toEqual(batch);
+            const runId = await start.mock.results[0].value;
+            expect(await tx.pipelineRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({
+              pipelineName: 'generate_recommendations',
+              status: 'SUCCEEDED',
+              recordsRead: 2,
+              recordsInserted: 2,
+              recordsSkipped: 0,
+            });
+            throw rollback;
+          },
+          { isolationLevel: 'RepeatableRead', timeout: 15000 },
+        ),
+      ).rejects.toBe(rollback);
+      expect(await db.recommendationBatch.count({ where: { userId: user.id } })).toBe(0);
     } finally {
       await db.user.delete({ where: { id: user.id } });
     }

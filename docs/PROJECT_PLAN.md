@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8.1 complete. Phase 8.2 complete. Phase 8.3 API published. Phase 8.4 visualization implemented locally, awaiting review.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8 complete with limitations. Phase 9 testing, security and QA underway.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -284,8 +284,8 @@ Phase 6 functional acceptance passed with limitations. Two approved batches demo
 | 5     | Recommendation Engine Foundation | First personalized batch verified and accepted with limitations.                                         | Complete                  |
 | 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Complete with limitations |
 | 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Deferred                  |
-| 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Active                    |
-| 9     | Testing, Security and QA         | Full test coverage, security audit, performance validation                                               | Planned                   |
+| 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Complete with limitations |
+| 9     | Testing, Security and QA         | Full test coverage, security audit, performance validation                                               | Active                    |
 | 10    | Deployment and Portfolio Prep    | Anonymization, hosted deployment, portfolio documentation                                                | Planned                   |
 
 > See [`tasks.md`](../tasks.md) for detailed per-phase task lists with completion status.
@@ -340,7 +340,9 @@ The [three read-only routes](ARCHITECTURE.md#movie-universe-api) returned 1,999 
 
 The production web build rendered a synthetic 100 × 100 grid in headless Chrome at 1366 × 850 on Intel UHD Graphics. The test intercepted the API, loaded 20 pages of 500 points and issued a pan movement per animation frame. Two short samples recorded 100 WebGL draw calls each, with average animation-frame rates of 101 and 88 fps and 95th-percentile intervals of 14.0 and 14.1 ms after warm-up. The completed browser check also exercised hover, point selection, neighbour display, zoom controls, search and layout width at 390 px.
 
-These measurements cover synthetic rendering on one machine. Review actual catalogue readability, library highlights and interaction on the intended device before final Phase 8 acceptance. The samples do not establish sustained frame pacing or API latency.
+**Phase 8 accepted with limitations at `8a4b8f9`.** Read-only acceptance matched 1,999 plotted titles (1,444 movies and 555 shows), 80 groups, 14 library overlays and 39,980 cached relationships. Four sampled neighbour lists matched the cache. Chrome verified hover, posters, selection, displayed ranks and scores, search, filters, overlay toggling, zoom, fit and mobile detail navigation. The real map recorded 600 draws at 144 fps with a 7.1 ms p95 frame interval on the test machine. These short runs cannot guarantee long-session performance on other hardware.
+
+At overview scale, 1,182 titles had another centre within four pixels. Zoom or search helps select crowded points. Configuration G leaves 1,255 titles unassigned and some labels oversimplify mixed groups. The map preserves noise explicitly and uses cached cosine similarity for the detail panel.
 
 ## 8. Dependencies Between Phases
 
@@ -353,7 +355,7 @@ Phase 1 (Foundation)
               │     └── Phase 6 (Recommendation Intelligence)
               │           └── Phase 7 (LLM Integration)
               └── Phase 8 (Movie Universe) ← also depends on Phase 5
-Phase 9 (QA) ← depends on Phases 1–8 being substantially complete
+Phase 9 (QA) ← Phases 1–6 and 8 accepted, Phase 7 deferred
 Phase 10 (Deployment) ← depends on Phase 9
 ```
 

@@ -11,8 +11,8 @@
 | Project           | CineSphere                                                                        |
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
-| Phase             | **Phase 8 — Movie Universe**                                                      |
-| Current Milestone | 8.3 published. 8.4 map implemented locally, acceptance pending.                   |
+| Phase             | **Phase 9 — Testing, Security and QA**                                            |
+| Current Milestone | 9.3 end-to-end gaps, remaining security and load checks.                          |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -62,9 +62,9 @@ Phase 3  — Personal Library and Tracking       ██████████�
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
 Phase 6  — Recommendation Intelligence         Complete with limitations
-Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
-Phase 8  — Movie Universe                      In progress (8.4 interactive map)
-Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
+Phase 7  — Local LLM Integration               Deferred (optional)
+Phase 8  — Movie Universe                      Complete with limitations
+Phase 9  — Testing, Security and QA            In progress
 Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░░░░░░░  0%
 ```
 
@@ -1059,7 +1059,7 @@ Phase 6 implementation is complete with these limitations. No additional generat
 - [x] Search and highlight matching items
 - [x] Filter by genre, cluster, or media type
 - [x] [Measure 10,000 synthetic points](docs/PROJECT_PLAN.md#84-interactive-map) in the production web build
-- [ ] Confirm sustained interaction without frame drops and review the real catalogue on the target device
+- [x] [Real catalogue acceptance](docs/PROJECT_PLAN.md#84-interactive-map) at `8a4b8f9` — complete with limitations on density, group coverage, labels and device-specific measurements.
 
 ---
 
@@ -1067,7 +1067,7 @@ Phase 6 implementation is complete with these limitations. No additional generat
 
 **Objective:** Establish comprehensive test coverage, security hardening, and production-readiness checks across the full stack.
 
-**Dependencies:** Phases 1–8 feature implementation substantially complete.
+**Dependencies:** Phases 1–6 and 8 accepted. Phase 7 remains deferred.
 
 **Completion Criteria:**
 
@@ -1081,49 +1081,59 @@ Phase 6 implementation is complete with these limitations. No additional generat
 
 ### 9.1 Backend Testing (Jest + NestJS)
 
-- [ ] Unit tests for recommendation scoring logic
-- [ ] Unit tests for import validation and duplicate detection
-- [ ] Unit tests for statistics aggregation
-- [ ] Integration tests for TMDB API client (mocked)
-- [ ] Integration tests for library CRUD operations
-- [ ] Integration tests for recommendation generation
+Local verification covered 173 tests in eight focused suites and 53 tests in three PostgreSQL suites on a disposable pgvector database. Discovery ran through Nest validation and a mocked upstream transport. The generation test supplied a synthetic preference vector, ran candidate retrieval and scoring, verified the saved batch and pipeline counters, then rolled back the test history.
+
+- [x] Unit tests for recommendation scoring logic
+- [x] Unit tests for import validation and duplicate detection
+- [x] Unit tests for statistics aggregation
+- [x] Integration tests for TMDB API client (mocked)
+- [x] Integration tests for library CRUD operations
+- [x] Integration tests for recommendation generation
 
 ### 9.2 Frontend Testing (Jest + React Testing Library)
 
-- [ ] Unit tests for utility functions and hooks
-- [ ] Component tests for library status updates
-- [ ] Component tests for recommendation card and feedback
-- [ ] Component tests for search and filter interactions
+Nine focused suites passed 91 tests, including debounce timing and cleanup, SVG placeholders at Unicode and XML boundaries, library state, recommendation feedback and Universe filters.
+
+- [x] Unit tests for utility functions and hooks
+- [x] Component tests for library status updates
+- [x] Component tests for recommendation card and feedback
+- [x] Component tests for search and filter interactions
 
 ### 9.3 End-to-End Testing (Playwright)
 
-- [ ] E2E: Add a movie to library and update status
+[CI at 8a4b8f9](https://github.com/NilangaAbhisheka/CineSphere/actions/runs/52806289053) passed the existing movie lifecycle and export workflows. The import workflow currently covers valid CSV and invalid JSON. Successful JSON import and library readback remain open.
+
+- [x] E2E: Add a movie to library and update status
 - [ ] E2E: Search for a TV show and view details
 - [ ] E2E: Generate and view recommendations
 - [ ] E2E: Import a JSON data file and verify library
-- [ ] E2E: Export library and confirm download
+- [x] E2E: Export library and confirm download
 
 ### 9.4 Python ML Testing (Pytest)
 
-- [ ] Tests for embedding generation output shape and type
-- [ ] Tests for cosine similarity computation correctness
-- [ ] Tests for HDBSCAN clustering (non-trivial output on test data)
+51 tests passed across environment, embedding contracts, HDBSCAN and UMAP. These use controlled inputs. Python checks the scoring arithmetic, while the production formula is tested in NestJS.
+
+- [x] Tests for embedding generation output shape and type
+- [x] Tests for cosine similarity computation correctness
+- [x] Tests for HDBSCAN clustering (non-trivial output on test data)
 - [x] Tests for UMAP coordinate generation (2D output, correct count)
-- [ ] Tests for scoring formula with known inputs
+- [x] Tests for scoring formula with known inputs
 
 ### 9.5 Security Audit
+
+TMDB discovery no longer logs raw searches. The client now bounds response-body reads and reports sanitized network and JSON errors. These focused checks do not cover the full logging surface, API access controls or rate limits.
 
 - [ ] Confirm no secrets in source code or git history
 - [ ] Confirm all external API inputs are validated and sanitized
 - [ ] Confirm Prisma query patterns prevent SQL injection
 - [ ] Review authentication implementation
-- [ ] Confirm import file validation rejects malformed data
+- [x] Confirm import file validation rejects malformed data
 - [ ] Review API rate limiting
 - [ ] Confirm sensitive data is not logged
 
 ### 9.6 Performance and Load
 
-- [ ] Movie Universe PixiJS renders 10,000 points at acceptable frame rate
+- [x] Movie Universe rendered 10,000 synthetic points at 88–101 fps in short local Chrome checks.
 - [ ] Recommendation generation completes within acceptable time
 - [ ] Library page loads with 500+ entries without noticeable delay
 - [ ] Import of 1,000 items completes without timeout
