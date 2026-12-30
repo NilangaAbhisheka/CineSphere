@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Stages 6.1–6.7 published. Feedback, watchlist and snapshot migrations deployed to development. For You generation, diversity, discovery and feedback controls implemented locally.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 awaits approval.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -129,6 +129,8 @@ The following are explicitly outside the scope of this project and should not be
 - Never overwrite historical records when the recommendation algorithm changes.
 
 Stage 6.7 exposes saved history with recorded impressions and retained library outcomes. Click tracking remains a separate FR-07 gap because the current event model has no click event.
+
+Phase 6 functional acceptance passed with limitations. Two approved batches demonstrated different diversity settings and reconciled all 20 scores. Familiar returned 10 TV shows with mean score 0.591 and novelty 0.184. Experimental returned 4 movies and 6 TV shows with mean score 0.532 and novelty 0.441. Both pipelines succeeded and the batches had zero title overlap. Sequential generation can affect novelty comparisons. Subjective quality and media mix remain unguaranteed. Sparse feedback limits evaluation confidence. Live Taste Evolution comparison awaits two distinct UTC snapshot days.
 
 ### FR-08: Movie Universe
 

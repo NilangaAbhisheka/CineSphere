@@ -426,6 +426,8 @@ An optional category filters the scored pool before diversification. The first m
 
 A sparse category returns fewer items without fallback. Omitting the category includes unclassified candidates too. The standard eligibility checks and library exclusions apply throughout.
 
+Phase 6 acceptance compared one Familiar and one Experimental batch generated sequentially. Both saved ten unique titles with reconciled scores and successful pipeline runs. Familiar returned ten TV shows with mean novelty 0.184. Experimental returned four movies and six TV shows with mean novelty 0.441. Recent recommendations can influence novelty in the second run. These observations do not establish subjective quality or guarantee a media ratio.
+
 The Phase 5 baseline produced an all-TV list. Semantic diversification can reduce repeated themes but imposes no movie or TV quotas. Existing `baseline-v1` batches keep their original ranks and scores.
 
 ### 6.4 Recommendation Evaluation

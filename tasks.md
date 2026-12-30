@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 6 — Recommendation Intelligence and Diversity**                           |
-| Current Milestone | Stage 6.7 published. For You controls implemented locally.                        |
+| Current Milestone | Phase 6 complete with limitations. Phase 7 awaits approval.                       |
 | Last Updated      | 2026-12-30                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -61,7 +61,7 @@ Phase 2  — Catalogue and TMDB Integration      ██████████�
 Phase 3  — Personal Library and Tracking       ████████████████  100% (Stages 3.0–3.8: DB foundation, integrity, REST API, Frontend Library, Dashboard, Statistics Foundation, E2E hardening — COMPLETE)
 Phase 4  — Statistics and Data Import/Export   ████████████████  100% (Stages 4.1, 4.2, 4.3, 4.4, 4.5 complete — Phase 4 COMPLETE)
 Phase 5  — Recommendation Engine Foundation    ████████████████  100% (accepted with limitations)
-Phase 6  — Recommendation Intelligence         In progress (For You controls implemented locally)
+Phase 6  — Recommendation Intelligence         Complete with limitations
 Phase 7  — Local LLM Integration               ░░░░░░░░░░░░░░░░  0%
 Phase 8  — Movie Universe                      ░░░░░░░░░░░░░░░░  0%
 Phase 9  — Testing, Security and QA            ░░░░░░░░░░░░░░░░  0%
@@ -964,7 +964,16 @@ The local history view preserves repeated titles and shows first display, latest
 - [x] Submit feedback without changing the saved list or library ratings.
 - [x] Preserve the current list on failure and avoid automatic retries.
 
-UI verification uses mocked HTTP responses. No additional development recommendations were requested.
+UI verification uses mocked HTTP responses.
+
+### Phase 6 functional acceptance — 2026-12-30
+
+- **PASS** — Familiar and Experimental each saved 10 unique, sequentially ranked records. All 20 weighted scores, library exclusions, feedback suppression and successful pipeline runs were verified. Headless Edge rendered both lists in History.
+- **PASS WITH LIMITATIONS** — Familiar returned 0 movies and 10 TV shows, mean score 0.591 and novelty 0.184. Experimental returned 4 movies and 6 TV shows, mean score 0.532 and novelty 0.441. The lists had zero shared titles. Sequential generation can affect novelty. Semantic diversity does not guarantee a media ratio or subjective quality.
+- **PASS WITH LIMITATIONS** — 33 feedback events persisted across 31 records. Evaluation and the taste profile read stored signals. Sparse judgments limit evaluation confidence. Explicit click tracking remains unavailable.
+- **NOT VERIFIED** — Live Taste Evolution comparison has zero saved UTC days. Capture is opt-in. Two distinct days are needed for comparison. No snapshots were created for acceptance.
+
+Phase 6 implementation is complete with these limitations. No additional generation or database writes were performed for this closure.
 
 ---
 

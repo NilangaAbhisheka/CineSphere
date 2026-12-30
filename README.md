@@ -446,6 +446,8 @@ Each label shows its supporting title count and share of positive or negative we
 
 ### Personal recommendations
 
+Phase 6 is complete with limitations. Live Taste Evolution comparison awaits two distinct UTC snapshot days, and explicit click tracking remains pending.
+
 Open **For You** (`/recommendations`) to see the latest saved list. Each card explains the strongest scoring factors. Expand **Score breakdown** to see weighted points out of 100. Diversity can change the order without changing those scores. If the saved weights are unavailable, the card displays the original reason. Opening the page does not generate a list or record an impression.
 
 To make a new list, choose **Diversity**, **Discovery**, **Mood** and **Max picks** (1–50, default 10). Select **Generate recommendations** to save the result in History. Choose **Save diversity default** separately to keep Familiar, Balanced or Experimental for future visits. The other filters only affect the new list. If generation cannot be confirmed, check History and reload before requesting another list.
