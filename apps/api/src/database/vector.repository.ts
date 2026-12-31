@@ -581,12 +581,12 @@ export class VectorRepository {
         version: null,
         comment: null,
       };
-    } catch (error) {
-      this.logger.warn('Failed to query pg_extension status', error);
+    } catch {
+      this.logger.warn('Failed to query pg_extension status');
       return {
         installed: false,
         version: null,
-        comment: error instanceof Error ? error.message : 'Database query failed',
+        comment: 'Database query failed',
       };
     }
   }
@@ -619,8 +619,8 @@ export class VectorRepository {
         sampleCosineSimilarity: -1,
         success: false,
       };
-    } catch (error) {
-      this.logger.error('Failed to run test vector operation in PostgreSQL', error);
+    } catch {
+      this.logger.error('Failed to run test vector operation in PostgreSQL');
       return {
         sampleCosineDistance: -1,
         sampleCosineSimilarity: -1,

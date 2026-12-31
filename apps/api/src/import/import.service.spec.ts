@@ -3,7 +3,7 @@
 // Phase 4.4
 // ==============================================================================
 
-import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, Logger, PayloadTooLargeException } from '@nestjs/common';
 import { PipelineRunStatus, PipelineTriggerType } from '@prisma/client';
 import { ImportService } from './import.service.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -106,6 +106,48 @@ describe('ImportService', () => {
   });
 
   // ── JSON Import ─────────────────────────────────────────────────────────────
+
+  it('reports JSON and CSV lookup failures by field without exposing driver messages', async () => {
+    mockPrismaMovie.findUnique.mockRejectedValue(new Error('private database detail'));
+    const json = await service.importJson(makeJsonBuffer(makeValidJsonDoc()));
+    const csv = await service.importCsv(
+      makeCsvBuffer('tmdb_id,media_type,status\n550,MOVIE,COMPLETED'),
+    );
+    for (const [result, field] of [
+      [json, 'tmdbId'],
+      [csv, 'tmdb_id'],
+    ] as const) {
+      expect(result.success).toBe(false);
+      expect(result.errors).toEqual([
+        expect.objectContaining({
+          field,
+          message: expect.stringContaining('Failed to resolve TMDB ID'),
+        }),
+      ]);
+      expect(JSON.stringify(result)).not.toContain('private database detail');
+    }
+    expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('logs the type of ingestion failure without personal titles or upstream errors', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    try {
+      mockPrismaMovie.findUnique.mockResolvedValue(null);
+      mockPrismatvShow.findUnique.mockResolvedValue(null);
+      mockTmdbService.ingestMovie.mockRejectedValue(new Error('private movie detail'));
+      mockTmdbService.ingestTvShow.mockRejectedValue(new Error('private TV detail'));
+      const result = await service.importCsv(
+        makeCsvBuffer('tmdb_id,media_type,status\n550,MOVIE,COMPLETED\n1399,TV,WATCHING'),
+      );
+      expect(result.errors).toHaveLength(2);
+      expect(warn.mock.calls).toEqual([
+        ['Import: Could not ingest movie.'],
+        ['Import: Could not ingest TV show.'],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 
   describe('importJson', () => {
     it('rejects oversized files', async () => {

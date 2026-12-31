@@ -3,7 +3,7 @@
 // Phase 4.4
 // ==============================================================================
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { ImportController } from './import.controller.js';
 import { ImportService } from './import.service.js';
 import { ImportResponse } from '@cinesphere/shared';
@@ -19,6 +19,29 @@ describe('ImportController', () => {
     } as unknown as jest.Mocked<ImportService>;
 
     controller = new ImportController(importService);
+  });
+
+  it.each(['importJson', 'importCsv'] as const)('omits filenames in %s logs', async (method) => {
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    try {
+      importService[method].mockResolvedValue({
+        success: true,
+        total: 0,
+        imported: 0,
+        skipped: 0,
+        errors: [],
+        summary: 'Empty',
+      });
+      await controller[method]({
+        originalname: 'private-upload-name',
+        size: 2,
+        buffer: Buffer.from('[]'),
+      } as Express.Multer.File);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('size=2 bytes'));
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private-upload-name');
+    } finally {
+      log.mockRestore();
+    }
   });
 
   describe('importJson', () => {

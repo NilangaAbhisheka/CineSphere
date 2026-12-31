@@ -490,10 +490,10 @@ A typed movie or TV ID links each occurrence to the current library entry. The a
 | Personal data             | ✓ Full personal data              | ✗ Anonymized/curated fixture only      |
 | Embedding generation      | ✓ Runs on-demand                  | Pre-deployed — no on-demand generation |
 
-**The `HOSTED_MODE` environment variable** switches behaviour. When set to `true`:
+**Hosted portfolio mode is planned.** Current `HOSTED_MODE` checks restrict personal recommendations and taste data and omit Universe library overlays. The deployment still needs to enforce the following rules across the application.
 
 - Ollama feature flags are forced off regardless of other config.
-- Write operations may be restricted (read-only demo mode).
+- Visitors can only read curated, anonymized demo data.
 - The application loads from precomputed fixture data for ML results.
 
 ---
@@ -562,11 +562,12 @@ None of these integration points affect the recommendation scoring pipeline. The
 ## 10. Security Boundaries
 
 - **Secrets:** All API keys, database credentials, and configuration are injected via environment variables. `.env` is excluded from version control. `.env.example` documents required variables without values.
-- **Input validation:** All API request bodies, query parameters, and path parameters are validated using class-validator decorators in NestJS DTOs.
-- **Database:** Prisma's query builder prevents SQL injection in parameterized queries. Raw SQL (`$queryRaw`) is used only where necessary (pgvector operations) and must use parameterized form — never string interpolation.
+- **Input validation:** NestJS uses a global validation pipe with transformation, whitelisting and rejection of unknown DTO fields. Individual routes still need explicit DTOs or parameter validation.
+- **Database:** Use Prisma queries or tagged SQL with bound values. Three provenance services use the fixed statement `SET TRANSACTION READ ONLY` without dynamic input.
 - **Import files:** Uploaded files are validated for content type, structure, and size before processing. File contents are never executed or eval'd.
-- **Authentication:** See TD-10. At minimum, the hosted demo requires some form of access control to prevent write operations.
-- **Logging:** Personal watch history, ratings, and other user data are not included in log output.
+- **Access:** `SingleUserBootstrap` identifies the local owner. The local API has no sign-in or global authentication guard. CORS limits browser origins. Keep this API private until the hosted read-only boundary is implemented.
+- **Rate limits:** `TmdbHttpClient` paces outbound calls, limits concurrency and retries 429 responses. The API has no global inbound request limiter.
+- **Logging:** Keep personal data out of diagnostics. Import request logs use format and byte count. Database health failures and mapped database errors use fixed messages. Review other logging paths separately.
 
 ---
 

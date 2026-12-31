@@ -49,7 +49,7 @@ export class DatabaseErrorMapper {
       }
     }
 
-    DatabaseErrorMapper.logger.error('Unhandled database error:', error);
+    DatabaseErrorMapper.logger.error('Unhandled database error.');
     return new InternalServerErrorException(
       fallbackMessage || 'An unexpected database error occurred.',
     );
@@ -79,8 +79,7 @@ export class DatabaseErrorMapper {
           return new ConflictException('Episode progress already exists for this episode.');
         }
 
-        const fieldDesc = targetList.length > 0 ? targetList.join(', ') : 'field';
-        return new ConflictException(`Unique constraint violation on ${fieldDesc}.`);
+        return new ConflictException('A duplicate record already exists.');
       }
 
       case 'P2003': {
@@ -119,7 +118,7 @@ export class DatabaseErrorMapper {
       }
 
       default:
-        return new BadRequestException(`Database operation failed: ${error.message}`);
+        return new BadRequestException('Database operation failed.');
     }
   }
 
@@ -155,15 +154,21 @@ export class DatabaseErrorMapper {
       cleanMessage.includes('Cannot reassign') ||
       cleanMessage.includes('protect_')
     ) {
-      return new ConflictException(cleanMessage);
+      return new ConflictException(
+        cleanMessage.includes('Cannot modify tv_show_id')
+          ? 'Cannot modify tv_show_id while dependent records exist.'
+          : 'Cannot change ownership while dependent records exist.',
+      );
     }
 
     // Child relationship validation (e.g. episode belongs to another TV show)
     if (cleanMessage.includes('tracks tvShow') || cleanMessage.includes('belongs to tvShow')) {
-      return new BadRequestException(cleanMessage);
+      return new BadRequestException(
+        'The library entry tracks tvShow data for a different series.',
+      );
     }
 
-    return new BadRequestException(cleanMessage || 'Relationship ownership validation failed.');
+    return new BadRequestException('Relationship ownership validation failed.');
   }
 
   private static mapCheckConstraintError(message: string): HttpException {

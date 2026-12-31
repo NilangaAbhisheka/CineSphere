@@ -14,8 +14,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     try {
       await this.$connect();
       this.logger.log('Prisma connected successfully to PostgreSQL');
-    } catch (error) {
-      this.logger.error('Failed to connect to PostgreSQL via Prisma', error);
+    } catch {
+      this.logger.error('Failed to connect to PostgreSQL via Prisma');
       // Do not throw on init in development to allow graceful degradation when DB is offline
     }
   }
@@ -80,10 +80,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         systemIdentifier: row.system_identifier,
         databaseOid: row.db_oid,
       };
-    } catch (error) {
+    } catch {
       return {
         connected: false,
-        error: error instanceof Error ? error.message : 'Unknown connection error',
+        error: 'Database connection check failed.',
       };
     }
   }

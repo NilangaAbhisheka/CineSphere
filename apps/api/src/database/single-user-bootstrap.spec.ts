@@ -45,7 +45,7 @@ describe('SingleUserBootstrap', () => {
     configService.get.mockReturnValue('not-a-valid-uuid');
 
     await expect(bootstrap.onModuleInit()).rejects.toThrow(
-      /Invalid CINESPHERE_SINGLE_USER_ID: "not-a-valid-uuid"/,
+      /^Invalid CINESPHERE_SINGLE_USER_ID\. Expected a valid RFC 4122 version 4 UUID\.$/,
     );
     expect(prismaService.user.upsert).not.toHaveBeenCalled();
   });

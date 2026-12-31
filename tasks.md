@@ -1121,14 +1121,16 @@ All 42 Chromium tests passed locally with retries disabled on a disposable pgvec
 
 ### 9.5 Security Audit
 
-TMDB discovery no longer logs raw searches. The client now bounds response-body reads and reports sanitized network and JSON errors. These focused checks do not cover the full logging surface, API access controls or rate limits.
+TMDB discovery omits raw searches and bounds response reads. The 9.5 pass removed filenames, configured owner identifiers and raw failure details from selected import, bootstrap, health and database diagnostics. Six isolated suites passed 121 tests. Another 75 tests passed across the TMDB client, recommendations, Taste Profile and Universe suites. See [security boundaries](docs/ARCHITECTURE.md#10-security-boundaries) for the local owner model, hosted restrictions and outbound TMDB controls. Public access controls and inbound rate limits remain outside the local implementation.
+
+Only `.env.example` appeared among environment filenames in reachable Git history. That check does not establish that every historical file is secret-free. The three explicit Prisma unsafe calls in non-test API source use the same fixed read-only transaction statement. Other raw SQL and input paths still require review.
 
 - [ ] Confirm no secrets in source code or git history
 - [ ] Confirm all external API inputs are validated and sanitized
 - [ ] Confirm Prisma query patterns prevent SQL injection
-- [ ] Review authentication implementation
+- [x] Review authentication implementation
 - [x] Confirm import file validation rejects malformed data
-- [ ] Review API rate limiting
+- [x] Review API rate limiting
 - [ ] Confirm sensitive data is not logged
 
 ### 9.6 Performance and Load

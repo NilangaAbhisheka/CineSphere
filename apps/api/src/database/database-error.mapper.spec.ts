@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -116,6 +117,35 @@ describe('DatabaseErrorMapper', () => {
       expect(result).toBeInstanceOf(BadRequestException);
       expect(result.message).toContain('Library entry must reference either a movie or a TV show');
     });
+  });
+
+  it('preserves error classifications without echoing driver data', () => {
+    const detail = 'private database detail';
+    const known = (code: string) =>
+      new Prisma.PrismaClientKnownRequestError(detail, {
+        code,
+        clientVersion: '6.4.0',
+        meta: { target: [detail] },
+      });
+    const cases: [unknown, number][] = [
+      [known('P2002'), 409],
+      [known('P2024'), 400],
+      [{ code: 'P0001', message: 'Cannot modify tv_show_id ' + detail }, 409],
+      [{ code: 'P0001', message: 'tracks tvShow ' + detail }, 400],
+      [{ code: 'P0001', message: detail }, 400],
+      [new Error(detail), 500],
+    ];
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    try {
+      for (const [error, status] of cases) {
+        const result = DatabaseErrorMapper.translate(error);
+        expect(result.getStatus()).toBe(status);
+        expect(JSON.stringify(result.getResponse())).not.toContain(detail);
+      }
+      expect(log.mock.calls).toEqual([['Unhandled database error.']]);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   describe('Fallback and unhandled error handling', () => {

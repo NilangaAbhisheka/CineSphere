@@ -77,9 +77,7 @@ export class ImportController {
       throw new BadRequestException('No file uploaded. Send the JSON file in a "file" form field.');
     }
 
-    this.logger.log(
-      `JSON import requested: filename="${file.originalname}", size=${file.size} bytes`,
-    );
+    this.logger.log(`JSON import requested: size=${file.size} bytes`);
 
     const result = await this.importService.importJson(file.buffer);
 
@@ -141,9 +139,7 @@ export class ImportController {
       throw new BadRequestException('No file uploaded. Send the CSV file in a "file" form field.');
     }
 
-    this.logger.log(
-      `CSV import requested: filename="${file.originalname}", size=${file.size} bytes`,
-    );
+    this.logger.log(`CSV import requested: size=${file.size} bytes`);
 
     const result = await this.importService.importCsv(file.buffer);
 

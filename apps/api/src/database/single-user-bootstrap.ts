@@ -27,7 +27,7 @@ export class SingleUserBootstrap implements OnModuleInit {
 
     if (!isUUID(rawId, '4')) {
       throw new Error(
-        `Invalid CINESPHERE_SINGLE_USER_ID: "${rawId}". Expected a valid RFC 4122 version 4 UUID.`,
+        'Invalid CINESPHERE_SINGLE_USER_ID. Expected a valid RFC 4122 version 4 UUID.',
       );
     }
 
@@ -42,7 +42,7 @@ export class SingleUserBootstrap implements OnModuleInit {
       },
     });
 
-    this.logger.log(`Deterministic single-user verified: ${this.singleUserId}`);
+    this.logger.log('Deterministic single-user verified.');
     return this.singleUserId;
   }
 

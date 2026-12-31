@@ -461,12 +461,11 @@ export class ImportService {
             resolvedIds.set(i, { tvShowId: tvShow.id });
           }
         }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
+      } catch {
         errors.push({
           index: i,
           field: 'tmdbId',
-          message: `Entry ${i}: Failed to resolve TMDB ID ${entry.tmdbId} — ${msg}`,
+          message: `Entry ${i}: Failed to resolve TMDB ID ${entry.tmdbId}.`,
         });
       }
     }
@@ -768,12 +767,11 @@ export class ImportService {
             resolvedRows.push({ row, rowNumber, tvShowId: tvShow.id });
           }
         }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
+      } catch {
         resolutionErrors.push({
           index: rowNumber,
           field: 'tmdb_id',
-          message: `Row ${rowNumber}: Failed to resolve TMDB ID ${tmdbId} — ${msg}`,
+          message: `Row ${rowNumber}: Failed to resolve TMDB ID ${tmdbId}.`,
         });
       }
     }
@@ -901,8 +899,8 @@ export class ImportService {
     try {
       const ingested = await this.tmdbService.ingestMovie(tmdbId);
       return { id: ingested.id };
-    } catch (err: unknown) {
-      this.logger.warn(`Import: Could not ingest movie TMDB ID ${tmdbId}: ${String(err)}`);
+    } catch {
+      this.logger.warn('Import: Could not ingest movie.');
       return null;
     }
   }
@@ -918,8 +916,8 @@ export class ImportService {
     try {
       const ingested = await this.tmdbService.ingestTvShow(tmdbId);
       return { id: ingested.id };
-    } catch (err: unknown) {
-      this.logger.warn(`Import: Could not ingest TV show TMDB ID ${tmdbId}: ${String(err)}`);
+    } catch {
+      this.logger.warn('Import: Could not ingest TV show.');
       return null;
     }
   }
