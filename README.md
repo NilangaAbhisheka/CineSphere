@@ -276,8 +276,8 @@ Key variables:
 | `OLLAMA_MODEL`              | Server          | Ollama model tag (e.g., `llama3.2`)                     |
 | `OLLAMA_ENABLED`            | Server          | Set to `true` to enable local AI features               |
 | `NEXT_PUBLIC_API_URL`       | Client & Server | Public backend API URL consumed by the web browser      |
-| `HOSTED_MODE`               | Server          | Partial API controls. Keep local use private.           |
-| `NEXT_PUBLIC_HOSTED_MODE`   | Client & Server | Planned UI flag for the read-only demo                  |
+| `HOSTED_MODE`               | Server          | `true` starts the fixture-only API                      |
+| `NEXT_PUBLIC_HOSTED_MODE`   | Client & Server | Set `true` when building the read-only demo             |
 
 ---
 
@@ -345,13 +345,22 @@ Full functionality including optional LLM features. Requires Docker Compose and 
 
 ### Hosted Portfolio Mode
 
-Phase 10 is planned. Keep the local application private. The hosted demo will require [separate data and read-only access](docs/PROJECT_PLAN.md#phase-10-delivery-plan). Its intended behaviour includes the following.
+Phase 10.2 runs locally as a read-only rehearsal. No public deployment exists. Search 96 curated titles, explore the Movie Universe, or view catalogue statistics, five fictional favourites and ten precomputed similar picks. No personal profile, live generation, TMDB calls, PostgreSQL or Ollama is required.
 
-- Ollama is not available — LLM-dependent features are disabled.
-- The public demo uses a curated, anonymized dataset — no personal watch history is exposed.
-- Embeddings, clusters, and UMAP coordinates are precomputed and deployed with the demo data.
-- Core recommendation and Movie Universe functionality remains available.
-- Hosting costs are minimized.
+The API requires the exact approved [portfolio bundle](ml/README.md#portfolio-fixture) at `data/temp/portfolio-v1.json.gz` (SHA-256 `0bcd30c8fc1f36051214fb6b1980da5ed58c9cf1412830c7abc5403b32a4508a`). It is ignored by Git. A new checkout needs that artifact. A different archive fails startup even if its filename matches.
+
+To rehearse from the repository root with dependencies and Playwright Chromium installed, use a separate PowerShell session and keep the normal web server stopped while rebuilding Next.js.
+
+```powershell
+$env:HOSTED_MODE = 'true'
+$env:NEXT_PUBLIC_HOSTED_MODE = 'true'
+$env:NEXT_PUBLIC_API_URL = 'http://127.0.0.1:4410/api'
+pnpm --filter @cinesphere/api build
+pnpm --filter @cinesphere/web build
+pnpm --filter @cinesphere/web exec playwright test --config ../../playwright.portfolio.config.ts
+```
+
+Playwright starts its own loopback servers on ports 3410 and 4410. For manual review use the same build and flags, set `PORT=4410` and `APP_URL=http://127.0.0.1:3410` for `node apps/api/dist/main.js`, and run `pnpm --filter @cinesphere/web exec next start -H 127.0.0.1 -p 3410` in a second demo shell. Return to a fresh local shell and rebuild the web app before using the local production build. Never expose the personal API.
 
 ---
 
@@ -365,7 +374,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8 is complete with [documented limitations](docs/PROJECT_PLAN.md#84-interactive-map). Phase 9 local QA is complete with limitations. Phase 10 portfolio preparation is next. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. Open **Universe** at `/universe` to explore the PixiJS map, search titles and inspect semantic neighbours. See [the handover](docs/HANDOVER.md).
+**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8 is complete with [documented limitations](docs/PROJECT_PLAN.md#84-interactive-map). Phase 9 local QA is complete with limitations. Phase 10.2 passed local rehearsal. Hosting selection is pending. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. Open **Universe** at `/universe` to explore the PixiJS map, search titles and inspect semantic neighbours. See [the handover](docs/HANDOVER.md).
 
 **What exists & is verified:**
 

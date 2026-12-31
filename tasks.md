@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 10 — Deployment and Portfolio Preparation**                               |
-| Current Milestone | 10.1 isolated demo fixture review. Phase 7 remains deferred.                      |
+| Current Milestone | 10.2 local rehearsal passed. Hosting undecided. Phase 7 remains deferred.         |
 | Last Updated      | 2026-12-31                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -65,7 +65,7 @@ Phase 6  — Recommendation Intelligence         Complete with limitations
 Phase 7  — Local LLM Integration               Deferred (optional)
 Phase 8  — Movie Universe                      Complete with limitations
 Phase 9  — Testing, Security and QA            Complete with limitations
-Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░░░░░░░  0%
+Phase 10 — Deployment and Portfolio Prep       10.1–10.2 verified locally, deployment pending
 ```
 
 ---
@@ -90,7 +90,7 @@ Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░�
 | TD-06 | Recommendation weight tuning strategy   | Initial scoring weights (S=0.35, P=0.25, M=0.20, Q=0.10, N=0.10) are unvalidated. Document evaluation methodology and when weights should be revised.                                                                                           | **Open**     |
 | TD-07 | TMDB data seeding scope                 | Decide which TMDB datasets to pre-fetch at startup versus on-demand. Avoids processing entire catalogue.                                                                                                                                        | **Open**     |
 | TD-08 | Embedding model selection               | **ACCEPTED (2026-11-26):** `sentence-transformers/all-mpnet-base-v2` (`9a3225965996d404b775526de6dbfe85d3368642`), 768d, `max_seq_length=384`, right-side truncation, L2 normalized. Rejected: `all-MiniLM-L6-v2`. Evidence: Stage 5.0.4-H/I/J. | **Accepted** |
-| TD-09 | Public portfolio anonymization strategy | Determine exactly which data to include/exclude in the hosted demo. Decide whether to ship a precomputed fixture dataset or redact from the live database.                                                                                      | **Open**     |
+| TD-09 | Public portfolio anonymization strategy | Owner approved the frozen 96-title fixture with fictional favourites and static picks. Personal data is excluded by construction.                                                                                                               | **Resolved** |
 | TD-10 | Authentication approach                 | Single-user local app may use a simple password or no auth. Hosted demo needs at minimum a read-only public view with optional owner login.                                                                                                     | **Open**     |
 
 ---
@@ -1172,23 +1172,25 @@ Local verification passed 867 API unit tests in 52 suites, 30 import integration
 
 The [offline portfolio exporter](ml/README.md#portfolio-fixture) produced 60 movies and 36 shows across 18 genres from the frozen benchmark. It reuses cached vectors and includes five fictional favourites and ten static similar-title examples. All 1,920 ranked neighbours and cosine scores matched a separate matrix calculation. All 96 points were distinct. Eight groups covered 76 titles, with 20 noise points. The exporter, projection and clustering suites passed 33 tests.
 
-- [ ] Confirm TD-09 selection and public fields with the owner
+- [x] Confirm TD-09 selection and public fields with the owner
 - [x] Prepare a curated fixture independent of the personal database
 - [x] Reuse precomputed embeddings and compute neighbours, clusters and UMAP coordinates offline
 - [x] Export the versioned demo bundle locally
-- [ ] Verify private data exclusion in the running hosted-mode rehearsal (10.2)
+- [x] Verify private data exclusion in the running hosted-mode rehearsal (10.2)
 
 ### 10.2 Hosted Configuration
 
-- [ ] Add `NEXT_PUBLIC_HOSTED_MODE` environment flag
-- [ ] Disable LLM-dependent features in hosted mode
-- [ ] Disable write operations (or add read-only mode) for public demo
-- [ ] Confirm recommendation engine works from precomputed data without Ollama
+[Phase 10.1 CI](https://github.com/NilangaAbhisheka/CineSphere/actions/runs/52947437741) passed at `1c3fd9b`. The [local hosted rehearsal](README.md#hosted-portfolio-mode) passed two Playwright checks using the approved archive. Three API suites passed 29 tests. The browser exercised search, five fictional favourites, ten similar picks, statistics and the 96-title map with eight groups. Personal pages were unavailable. Direct private reads and mutation requests returned 404. No deployment occurred.
+
+- [x] Select the demo UI at build time with `NEXT_PUBLIC_HOSTED_MODE`
+- [x] Serve only the approved display data and Universe reads with `HOSTED_MODE=true`
+- [x] Omit local bootstrap, schedulers, database access, generation and writes
+- [x] Show static similar-title examples without Ollama or personal scoring
 
 ### 10.3 Deployment Infrastructure
 
-- [ ] Choose a near-zero-cost hosting platform with pgvector support
-- [ ] Configure production PostgreSQL (managed or serverless — cost-aware)
+- [ ] Choose a near-zero-cost hosting platform for the fixture-only API and web build
+- [ ] Confirm the approved archive can be supplied privately without a hosted database
 - [ ] Configure deployment pipeline (GitHub Actions or manual)
 - [ ] Set up environment variables in hosted environment
 - [ ] Configure HTTPS

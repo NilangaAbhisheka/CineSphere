@@ -1,16 +1,23 @@
 import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { AppModule } from './app.module.js';
+import { hostedModule } from './portfolio/portfolio.module.js';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
-
-  const configService = app.get(ConfigService);
-  const port = configService.get<number>('PORT') || 4000;
-  const appUrl = configService.get<string>('APP_URL') || 'http://localhost:3000';
+  // Explicit hosted launches never load the personal application's environment files.
+  const local = process.env.HOSTED_MODE === 'true' ? undefined : await import('./app.module.js');
+  if (local) await ConfigModule.envVariablesLoaded;
+  const mode = process.env.HOSTED_MODE ?? 'false';
+  if (mode !== 'true' && mode !== 'false') throw new Error('Invalid HOSTED_MODE');
+  const hosted = mode === 'true';
+  if (!hosted && process.env.NEXT_PUBLIC_HOSTED_MODE === 'true') {
+    throw new Error('Hosted frontend requires hosted API');
+  }
+  const app = await NestFactory.create(hosted ? hostedModule() : local!.AppModule);
+  const port = process.env.PORT || 4000;
+  const appUrl = process.env.APP_URL || 'http://localhost:3000';
 
   // Global API route prefix
   app.setGlobalPrefix('api');
@@ -23,6 +30,13 @@ async function bootstrap(): Promise<void> {
       transform: true,
     }),
   );
+
+  if (hosted) {
+    app.enableCors({ origin: appUrl, methods: ['GET', 'HEAD'], credentials: false });
+    await app.listen(port, '127.0.0.1');
+    logger.log('Read-only portfolio API ready');
+    return;
+  }
 
   // Enable CORS for local Next.js frontend
   app.enableCors({

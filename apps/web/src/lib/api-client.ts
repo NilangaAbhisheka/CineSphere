@@ -1,4 +1,5 @@
 import {
+  Portfolio,
   ActivityTimelineData,
   UniverseLegend,
   UniversePage,
@@ -118,6 +119,10 @@ class ApiClient {
 
   public getBaseUrl(): string {
     return this.baseUrl;
+  }
+
+  public portfolio(signal: AbortSignal): Promise<Portfolio> {
+    return this.request('/portfolio', undefined, signal);
   }
 
   public universeLegend(signal: AbortSignal): Promise<UniverseLegend> {

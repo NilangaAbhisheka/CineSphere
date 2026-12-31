@@ -2,7 +2,7 @@
 
 ## Start here
 
-CineSphere is a single-user, local-first movie and television tracking and recommendation portfolio application. The user owns their library and viewing history. The catalogue, personal tracking, statistics, import/export, content-based recommendations and taste views are implemented. Movie Universe has a published layout and read-only API. Its interactive frontend shipped in `8a4b8f9` and Phase 8 was accepted with limitations. Hosted portfolio mode is intended to use curated, anonymized data and read-only views. Multi-tenant accounts, billing and social features are outside scope.
+CineSphere is a single-user, local-first movie and television tracking and recommendation portfolio application. The user owns their library and viewing history. The catalogue, personal tracking, statistics, import/export, content-based recommendations and taste views are implemented. Movie Universe has a published layout and read-only API. Its interactive frontend shipped in `8a4b8f9` and Phase 8 was accepted with limitations. The read-only portfolio build uses isolated demo data. Multi-tenant accounts, billing and social features are outside scope.
 
 Read [AGENTS.md](../AGENTS.md) and [tasks.md](../tasks.md) first. Use [PROJECT_PLAN.md](PROJECT_PLAN.md) for requirements, [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries, [DATABASE_DESIGN.md](DATABASE_DESIGN.md) for constraints and [AI_DEVELOPMENT_GUIDE.md](AI_DEVELOPMENT_GUIDE.md) for engineering conventions. Historical proposals and readiness reports describe earlier decisions and are not current authorization.
 
@@ -95,10 +95,10 @@ Phases 1–5 are complete for the approved scope. Phase 6 is complete with the l
 3. **8.3 API** — use the [read-only routes](ARCHITECTURE.md#movie-universe-api) `GET /api/universe/items`, `GET /api/universe/clusters` and `GET /api/universe/item/:id/neighbours` with bounded filtering or viewport/pagination and local library overlays.
 4. **8.4 Visualization** — Open `/universe` for the [PixiJS map](ARCHITECTURE.md#movie-universe-visualization). See the [accepted measurements and limitations](PROJECT_PLAN.md#84-interactive-map) for map density, label accuracy and device-specific performance.
 
-Phase 9 closed with limitations for local use at `9638c64`. See [QA evidence](../tasks.md#phase-9--testing-security-and-quality-assurance) for coverage and isolated performance measurements. Phase 10 deployment and a curated, anonymized read-only portfolio experience remain pending. Avoid introducing new infrastructure or changing the accepted embedding and scoring architecture.
+Phase 9 closed with limitations for local use at `9638c64`. See [QA evidence](../tasks.md#phase-9--testing-security-and-quality-assurance) for coverage and isolated performance measurements. The owner accepted the 96-title fixture at `1c3fd9b`. [Phase 10.2](../README.md#hosted-portfolio-mode) passed local rehearsal without database access. Deployment is pending. Avoid introducing new infrastructure or changing the accepted embedding and scoring architecture.
 
 ## Instructions for the next account
 
 Start with the current Git baseline and `tasks.md`, then trace the relevant source and tests. Preserve existing user changes. Do not repeat completed embedding campaigns, migrations or acceptance runs to establish context. Treat historical counts as observations. Ask for explicit approval before database mutations, backfills, ingestion, migrations, recommendation generation, feedback writes, snapshot creation, commits or pushes. Never reveal credentials. Separate isolated test work from personal development data.
 
-Next is [Phase 10.1](PROJECT_PLAN.md#phase-10-delivery-plan). Agree on public fixtures before preparing data. Keep the personal installation private and obtain explicit approval before deployment. Keep Phase 7 deferred. Do not repeat clustering or projection deployment. No database change is authorized by this handover.
+Next is the [Phase 10.3 hosting decision](PROJECT_PLAN.md#phase-10-delivery-plan). Keep the personal installation private and obtain explicit approval before deployment. Keep Phase 7 deferred. Do not repeat clustering or projection deployment. No database change is authorized by this handover.

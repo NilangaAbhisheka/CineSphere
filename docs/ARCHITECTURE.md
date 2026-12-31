@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8 complete with limitations. Phase 9 local QA complete with limitations. Phase 10 planned.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8 complete with limitations. Phase 9 local QA complete with limitations. Phase 10.2 verified locally. Deployment pending.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -480,9 +480,9 @@ A typed movie or TV ID links each occurrence to the current library entry. The a
 
 | Capability                | Local Mode                        | Hosted Portfolio Mode                  |
 | ------------------------- | --------------------------------- | -------------------------------------- |
-| Core library tracking     | ✓ Available                       | ✓ Available (read-only in demo)        |
-| TMDB search and catalogue | ✓ Available                       | ✓ Available                            |
-| Recommendation engine     | ✓ Available (live computation)    | ✓ Available (from precomputed data)    |
+| Core library tracking     | ✓ Available                       | Five fictional favourites              |
+| TMDB search and catalogue | ✓ Available                       | Search within the curated subset       |
+| Recommendation engine     | ✓ Available (live computation)    | Ten static similar-title examples      |
 | Movie Universe map        | ✓ Available (live embedding data) | ✓ Available (precomputed fixture)      |
 | Statistics                | ✓ Available                       | ✓ Available (from fixture data)        |
 | Ollama LLM features       | ✓ Available (if Ollama running)   | ✗ Disabled                             |
@@ -490,11 +490,11 @@ A typed movie or TV ID links each occurrence to the current library entry. The a
 | Personal data             | ✓ Full personal data              | ✗ Anonymized/curated fixture only      |
 | Embedding generation      | ✓ Runs on-demand                  | Pre-deployed — no on-demand generation |
 
-**Hosted portfolio mode is planned.** Current `HOSTED_MODE` checks restrict personal recommendations and taste data and omit Universe library overlays. `SingleUserBootstrap` currently upserts the owner at startup. A read-only deployment must skip that write and disable background jobs as well as enforce the following rules across the application.
+**Hosted portfolio mode is isolated.** With `HOSTED_MODE=true`, NestJS boots `PortfolioModule` with the approved archive. It registers `GET /api/portfolio` and the three Universe reads. The API binds to loopback for local rehearsal. The personal application, Prisma, `SingleUserBootstrap`, scheduled jobs, telemetry, Swagger and write controllers are absent. The server checks the compressed bytes before decompression and explicitly selects display fields. Vectors, hashes and personal overlays stay out of responses.
 
-- Ollama feature flags are forced off regardless of other config.
-- Visitors can only read curated, anonymized demo data.
-- The application loads from precomputed fixture data for ML results.
+Next.js selects a separate read-only shell at build time. It mounts the existing interactive map on `/universe` and renders fixture views elsewhere. Direct personal links show an unavailable message. The server enforces access independently of the UI.
+
+The public demo still needs a hosting decision and explicit deployment approval.
 
 ---
 
@@ -565,7 +565,7 @@ None of these integration points affect the recommendation scoring pipeline. The
 - **Input validation:** NestJS uses a global validation pipe with transformation, whitelisting and rejection of unknown DTO fields. Individual routes still need explicit DTOs or parameter validation.
 - **Database:** Use Prisma queries or tagged SQL with bound values. Three provenance services use the fixed statement `SET TRANSACTION READ ONLY` without dynamic input.
 - **Import files:** Uploaded files are validated for content type, structure, and size before processing. File contents are never executed or eval'd.
-- **Access:** `SingleUserBootstrap` identifies the local owner. The local API has no sign-in or global authentication guard. CORS limits browser origins. Keep this API private until the hosted read-only boundary is implemented.
+- **Access:** `SingleUserBootstrap` identifies the local owner. The local API has no sign-in or global authentication guard. CORS limits browser origins. Keep the personal API private. Only the separate fixture application is intended for demonstration.
 - **Rate limits:** `TmdbHttpClient` paces outbound calls, limits concurrency and retries 429 responses. The API has no global inbound request limiter.
 - **Logging:** Keep personal data out of diagnostics. Import request logs use format and byte count. Database health failures and mapped database errors use fixed messages. Review other logging paths separately.
 
