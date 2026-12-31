@@ -11,8 +11,8 @@
 | Project           | CineSphere                                                                        |
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
-| Phase             | **Phase 9 — Testing, Security and QA**                                            |
-| Current Milestone | Phase 9 local QA review and CI verification. Phase 7 remains deferred.            |
+| Phase             | **Phase 10 — Deployment and Portfolio Preparation**                               |
+| Current Milestone | 10.1 public fixture planning. Phase 7 remains deferred.                           |
 | Last Updated      | 2026-12-31                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -64,7 +64,7 @@ Phase 5  — Recommendation Engine Foundation    ██████████�
 Phase 6  — Recommendation Intelligence         Complete with limitations
 Phase 7  — Local LLM Integration               Deferred (optional)
 Phase 8  — Movie Universe                      Complete with limitations
-Phase 9  — Testing, Security and QA            In progress
+Phase 9  — Testing, Security and QA            Complete with limitations
 Phase 10 — Deployment and Portfolio Prep       ░░░░░░░░░░░░░░░░  0%
 ```
 
@@ -1065,6 +1065,8 @@ Phase 6 implementation is complete with these limitations. No additional generat
 
 ## Phase 9 — Testing, Security and Quality Assurance
 
+**Complete with limitations for local use.** Hosted access controls and production performance require separate verification in Phase 10.
+
 **Objective:** Establish comprehensive test coverage, security hardening, and production-readiness checks across the full stack.
 
 **Dependencies:** Phases 1–6 and 8 accepted. Phase 7 remains deferred.
@@ -1074,7 +1076,7 @@ Phase 6 implementation is complete with these limitations. No additional generat
 - All critical business logic has unit test coverage.
 - Key user flows have integration and end-to-end test coverage.
 - Python ML pipelines have pytest coverage.
-- Security audit passes (no hardcoded secrets, validated inputs, secure auth).
+- Review secrets, input validation and access controls. The local owner model assumes a private installation without sign-in.
 - Performance targets verified.
 
 ---
@@ -1141,7 +1143,7 @@ A disposable local PostgreSQL/pgvector instance held 2,000 movie fixtures with d
 
 The optimized Next.js build displayed the first 20 cards and 1,000-title count in 935, 453 and 297 ms across three navigations. Balanced generation returned 10 items in 2,779 ms with 100 rated titles. Both met the [performance targets](docs/PROJECT_PLAN.md#nfr-02-performance). The earlier dev-server run measured 2.34–3.04 seconds using assertion completion. The optimized run measured browser rendering directly. These are local samples with synthetic vectors and no remote ingestion or inference. They do not measure large nested imports or concurrent users.
 
-Local verification passed 867 API unit tests in 52 suites, 30 import integration tests on a separate disposable database and six web configuration tests. [CI for 133dab9](https://github.com/NilangaAbhisheka/CineSphere/actions/runs/52907173313) failed two assertions expecting raw database errors. Both now require sanitized messages and reject the original details. Remote verification of the corrections remains pending.
+Local verification passed 867 API unit tests in 52 suites, 30 import integration tests on a separate disposable database and six web configuration tests. [CI for 133dab9](https://github.com/NilangaAbhisheka/CineSphere/actions/runs/52907173313) failed two assertions expecting raw database errors. Both now require sanitized messages and reject the original details. [CI for 9638c64](https://github.com/NilangaAbhisheka/CineSphere/actions/runs/52910465561) passed the TypeScript, Python and Playwright jobs.
 
 - [x] Movie Universe rendered 10,000 synthetic points at 88–101 fps in short local Chrome checks.
 - [x] Recommendation generation completes within acceptable time
@@ -1154,7 +1156,7 @@ Local verification passed 867 API unit tests in 52 suites, 30 import integration
 
 **Objective:** Deploy CineSphere as a hosted portfolio demonstration. Anonymize personal data. Enable graceful LLM degradation. Optimize for near-zero hosting cost.
 
-**Dependencies:** Phases 1–9 complete or feature-complete with known deficiencies documented.
+**Planned.** Phases 1–6, 8 and 9 are complete for local scope with documented limitations. Phase 7 stays deferred. See the [delivery plan](docs/PROJECT_PLAN.md#phase-10-delivery-plan). Deployment requires separate owner approval.
 
 **Completion Criteria:**
 
@@ -1183,7 +1185,7 @@ Local verification passed 867 API unit tests in 52 suites, 30 import integration
 
 ### 10.3 Deployment Infrastructure
 
-- [ ] Choose hosting platform (see TD-09 — cost constraint)
+- [ ] Choose a near-zero-cost hosting platform with pgvector support
 - [ ] Configure production PostgreSQL (managed or serverless — cost-aware)
 - [ ] Configure deployment pipeline (GitHub Actions or manual)
 - [ ] Set up environment variables in hosted environment
@@ -1199,7 +1201,7 @@ Local verification passed 867 API unit tests in 52 suites, 30 import integration
 
 ### 10.5 Final QA
 
-- [ ] Full E2E test run against production environment
+- [ ] Run full E2E on isolated fixtures and read-only smoke checks against the approved deployment
 - [ ] Confirm no console errors in production
 - [ ] Confirm no exposed secrets or sensitive data
 - [ ] Confirm performance targets in production

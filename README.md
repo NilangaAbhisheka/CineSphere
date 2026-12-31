@@ -276,8 +276,8 @@ Key variables:
 | `OLLAMA_MODEL`              | Server          | Ollama model tag (e.g., `llama3.2`)                     |
 | `OLLAMA_ENABLED`            | Server          | Set to `true` to enable local AI features               |
 | `NEXT_PUBLIC_API_URL`       | Client & Server | Public backend API URL consumed by the web browser      |
-| `HOSTED_MODE`               | Server          | Set to `true` in hosted portfolio deployment            |
-| `NEXT_PUBLIC_HOSTED_MODE`   | Client & Server | Hosted mode flag consumed by frontend UI components     |
+| `HOSTED_MODE`               | Server          | Partial API controls. Keep local use private.           |
+| `NEXT_PUBLIC_HOSTED_MODE`   | Client & Server | Planned UI flag for the read-only demo                  |
 
 ---
 
@@ -345,7 +345,7 @@ Full functionality including optional LLM features. Requires Docker Compose and 
 
 ### Hosted Portfolio Mode
 
-CineSphere can be deployed publicly to demonstrate the project. In this mode:
+Phase 10 is planned. Keep the local application private. The hosted demo will require [separate data and read-only access](docs/PROJECT_PLAN.md#phase-10-delivery-plan). Its intended behaviour includes the following.
 
 - Ollama is not available — LLM-dependent features are disabled.
 - The public demo uses a curated, anonymized dataset — no personal watch history is exposed.
@@ -365,7 +365,7 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ## Project Status
 
-**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8 is complete with [documented limitations](docs/PROJECT_PLAN.md#84-interactive-map). Phase 9 testing, security and QA is underway. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. Open **Universe** at `/universe` to explore the PixiJS map, search titles and inspect semantic neighbours. See [the handover](docs/HANDOVER.md).
+**Current phase:** Phases 1-5 complete for the approved scope. Phase 6 is complete with limitations. Phase 7 is deferred. Phase 8 is complete with [documented limitations](docs/PROJECT_PLAN.md#84-interactive-map). Phase 9 local QA is complete with limitations. Phase 10 portfolio preparation is next. The [Movie Universe API](docs/ARCHITECTURE.md#movie-universe-api) is implemented. Open **Universe** at `/universe` to explore the PixiJS map, search titles and inspect semantic neighbours. See [the handover](docs/HANDOVER.md).
 
 **What exists & is verified:**
 
@@ -480,8 +480,6 @@ Local mode requires the Stage 5.7 history and Stage 6.2 feedback migrations. The
 - Data-quality checks and planned Power BI operational dashboards (Import mode over read-only reporting views)
 - Explicit recommendation click tracking
 - Phase 7 optional local LLM integration via Ollama (deferred)
-- Phase 8 Movie Universe API and interactive PixiJS visualization
-- Phase 9 comprehensive security audit, fuzzing, and QA hardening
 - Phase 10 hosted deployment and portfolio preparation
 
 > See [`tasks.md`](tasks.md) for the full project roadmap and current task status.

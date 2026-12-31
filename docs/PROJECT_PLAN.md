@@ -1,6 +1,6 @@
 # CineSphere — Project Plan
 
-**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8 complete with limitations. Phase 9 testing, security and QA underway.<br>
+**Status:** Phase 5 accepted with documented limitations. Phase 6 complete with limitations. Phase 7 deferred. Phase 8 complete with limitations. Phase 9 local QA complete with limitations. Phase 10 planned.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -285,7 +285,7 @@ Phase 6 functional acceptance passed with limitations. Two approved batches demo
 | 6     | Recommendation Intelligence      | Diversity modes, feedback, evaluation, Taste Profile, Taste Evolution                                    | Complete with limitations |
 | 7     | Local LLM Integration            | Ollama client, conversational discovery, LLM-enhanced taste profile                                      | Deferred                  |
 | 8     | Movie Universe                   | HDBSCAN clustering, UMAP coordinates, PixiJS visualization                                               | Complete with limitations |
-| 9     | Testing, Security and QA         | Full test coverage, security audit, performance validation                                               | Active                    |
+| 9     | Testing, Security and QA         | Local tests, security review and isolated load measurements                                              | Complete with limitations |
 | 10    | Deployment and Portfolio Prep    | Anonymization, hosted deployment, portfolio documentation                                                | Planned                   |
 
 > See [`tasks.md`](../tasks.md) for detailed per-phase task lists with completion status.
@@ -344,6 +344,13 @@ The production web build rendered a synthetic 100 × 100 grid in headless Chrome
 
 At overview scale, 1,182 titles had another centre within four pixels. Zoom or search helps select crowded points. Configuration G leaves 1,255 titles unassigned and some labels oversimplify mixed groups. The map preserves noise explicitly and uses cached cosine similarity for the detail panel.
 
+### Phase 10 delivery plan
+
+1. **10.1 Public data.** Resolve TD-09 by reviewing a curated fixture proposal with the owner. Use public catalogue fields and invented demo activity. Exclude personal exports, identifiers, notes, ratings, feedback and viewing history. Check referential integrity and coverage of precomputed vectors, neighbours, clusters, coordinates and sample recommendations in isolation.
+2. **10.2 Read-only rehearsal.** Run the existing web and API builds locally against only the demo fixtures with a read-only runtime role. Allow only reviewed public reads. Skip owner upserts, catalogue sync, snapshots, impression writes and live generation. Hide unavailable controls. Test direct API requests for blocked writes and private reads, check that startup and browsing leave data unchanged, and verify discovery and Universe without Ollama.
+3. **10.3 Hosting decision.** Compare near-zero-cost options for Next.js, NestJS and PostgreSQL with pgvector. Present costs, resource limits, secret handling, allowed origins, HTTPS, request limits and a rollback to the previous build and fixture version. Obtain explicit approval before provisioning or deploying.
+4. **10.4–10.5 Release.** After approval, publish the reviewed build and fixture version with TMDB attribution. Smoke-test public routes, privacy, performance and browser errors with read-only checks. Keep mutating E2E workflows isolated. Withdraw the demo on privacy or write-access failures. Add the verified URL and portfolio materials after validation.
+
 ## 8. Dependencies Between Phases
 
 ```
@@ -377,7 +384,7 @@ Phase 10 (Deployment) ← depends on Phase 9
 | M5.3–5.4  | Similarity precomputation, preference signals and quality checks     | 5     | Signals verified, DQ pending     |
 | M5.5      | Power BI operational dashboards (Import mode over `reporting` views) | Obs   | Planned                          |
 | M6        | Movie Universe renders with real embedding data                      | 8     | Planned                          |
-| M7        | Full test suite passing                                              | 9     | In Progress                      |
+| M7        | Local QA and CI passing                                              | 9     | Complete with limitations        |
 | M8        | Hosted portfolio deployment live                                     | 10    | Planned                          |
 
 ---

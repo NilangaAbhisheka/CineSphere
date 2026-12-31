@@ -95,10 +95,10 @@ Phases 1–5 are complete for the approved scope. Phase 6 is complete with the l
 3. **8.3 API** — use the [read-only routes](ARCHITECTURE.md#movie-universe-api) `GET /api/universe/items`, `GET /api/universe/clusters` and `GET /api/universe/item/:id/neighbours` with bounded filtering or viewport/pagination and local library overlays.
 4. **8.4 Visualization** — Open `/universe` for the [PixiJS map](ARCHITECTURE.md#movie-universe-visualization). See the [accepted measurements and limitations](PROJECT_PLAN.md#84-interactive-map) for map density, label accuracy and device-specific performance.
 
-Phase 9 is active and covers testing, security, performance and reliability. Phase 10 deployment and a curated, anonymized read-only portfolio experience remain pending. Avoid introducing new infrastructure or changing the accepted embedding and scoring architecture.
+Phase 9 closed with limitations for local use at `9638c64`. See [QA evidence](../tasks.md#phase-9--testing-security-and-quality-assurance) for coverage and isolated performance measurements. Phase 10 deployment and a curated, anonymized read-only portfolio experience remain pending. Avoid introducing new infrastructure or changing the accepted embedding and scoring architecture.
 
 ## Instructions for the next account
 
 Start with the current Git baseline and `tasks.md`, then trace the relevant source and tests. Preserve existing user changes. Do not repeat completed embedding campaigns, migrations or acceptance runs to establish context. Treat historical counts as observations. Ask for explicit approval before database mutations, backfills, ingestion, migrations, recommendation generation, feedback writes, snapshot creation, commits or pushes. Never reveal credentials. Separate isolated test work from personal development data.
 
-Continue Phase 9 from the unchecked items in `tasks.md`. Keep Phase 7 deferred. Do not repeat clustering or projection deployment. No database change is authorized by this handover.
+Next is [Phase 10.1](PROJECT_PLAN.md#phase-10-delivery-plan). Agree on public fixtures before preparing data. Keep the personal installation private and obtain explicit approval before deployment. Keep Phase 7 deferred. Do not repeat clustering or projection deployment. No database change is authorized by this handover.

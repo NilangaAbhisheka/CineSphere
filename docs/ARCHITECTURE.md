@@ -1,6 +1,6 @@
 # CineSphere — System Architecture
 
-**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8 complete with limitations. Phase 9 QA underway.<br>
+**Status:** Phases 1–5 complete for the approved scope. Phase 6 complete with limitations. Phase 7 deferred. Phase 8 complete with limitations. Phase 9 local QA complete with limitations. Phase 10 planned.<br>
 **Last Updated:** 2026-12-30<br>
 **Version:** 2.6
 
@@ -490,7 +490,7 @@ A typed movie or TV ID links each occurrence to the current library entry. The a
 | Personal data             | ✓ Full personal data              | ✗ Anonymized/curated fixture only      |
 | Embedding generation      | ✓ Runs on-demand                  | Pre-deployed — no on-demand generation |
 
-**Hosted portfolio mode is planned.** Current `HOSTED_MODE` checks restrict personal recommendations and taste data and omit Universe library overlays. The deployment still needs to enforce the following rules across the application.
+**Hosted portfolio mode is planned.** Current `HOSTED_MODE` checks restrict personal recommendations and taste data and omit Universe library overlays. `SingleUserBootstrap` currently upserts the owner at startup. A read-only deployment must skip that write and disable background jobs as well as enforce the following rules across the application.
 
 - Ollama feature flags are forced off regardless of other config.
 - Visitors can only read curated, anonymized demo data.
