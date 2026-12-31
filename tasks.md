@@ -12,7 +12,7 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 10 — Deployment and Portfolio Preparation**                               |
-| Current Milestone | 10.1 public fixture planning. Phase 7 remains deferred.                           |
+| Current Milestone | 10.1 isolated demo fixture review. Phase 7 remains deferred.                      |
 | Last Updated      | 2026-12-31                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
@@ -1170,11 +1170,13 @@ Local verification passed 867 API unit tests in 52 suites, 30 import integration
 
 ### 10.1 Portfolio Data Preparation
 
-- [ ] Define anonymization strategy (see TD-09)
-- [ ] Create a curated public fixture dataset or redaction pipeline
-- [ ] Confirm no personal data is exposed in the hosted demo
-- [ ] Precompute embeddings, similarity data, clusters, and UMAP coordinates for the demo dataset
-- [ ] Export precomputed data as deployable fixtures
+The [offline portfolio exporter](ml/README.md#portfolio-fixture) produced 60 movies and 36 shows across 18 genres from the frozen benchmark. It reuses cached vectors and includes five fictional favourites and ten static similar-title examples. All 1,920 ranked neighbours and cosine scores matched a separate matrix calculation. All 96 points were distinct. Eight groups covered 76 titles, with 20 noise points. The exporter, projection and clustering suites passed 33 tests.
+
+- [ ] Confirm TD-09 selection and public fields with the owner
+- [x] Prepare a curated fixture independent of the personal database
+- [x] Reuse precomputed embeddings and compute neighbours, clusters and UMAP coordinates offline
+- [x] Export the versioned demo bundle locally
+- [ ] Verify private data exclusion in the running hosted-mode rehearsal (10.2)
 
 ### 10.2 Hosted Configuration
 
