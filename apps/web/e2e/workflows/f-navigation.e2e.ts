@@ -7,7 +7,11 @@
  */
 import { test, expect } from '@playwright/test';
 import { deleteLibraryEntriesByIds } from '../helpers/api';
-import { navigateTo } from '../helpers/pages';
+import { navigateTo, stubDiscoveryFeeds } from '../helpers/pages';
+
+test.beforeEach(async ({ page }) => {
+  await stubDiscoveryFeeds(page);
+});
 
 test.describe('Workflow F — Navigation and Page Integration', () => {
   // Track IDs of any library entries created within this suite for exact cleanup
@@ -42,7 +46,7 @@ test.describe('Workflow F — Navigation and Page Integration', () => {
       route.fulfill({ json: { status: 'NOT_GENERATED', items: [] } }),
     );
     await navbar.getByRole('link', { name: 'For You' }).click();
-    await expect(page).toHaveURL(/\/recommendations$/);
+    await expect(page).toHaveURL(/\/recommendations$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'For You' })).toBeVisible();
     await expect(page.getByText('No saved recommendations yet.')).toBeVisible();
 

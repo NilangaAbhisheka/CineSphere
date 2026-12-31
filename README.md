@@ -297,7 +297,10 @@ pnpm test:integration
 # 1. Create test DB & deploy migrations (one-time setup):
 #    docker exec -it cinesphere-postgres psql -U cinesphere_user -c "CREATE DATABASE cinesphere_test;"
 #    DATABASE_URL="postgresql://cinesphere_user:cinesphere_dev_password@localhost:5432/cinesphere_test?schema=public" pnpm --filter @cinesphere/api exec prisma migrate deploy
-# 2. Run E2E tests:
+# 2. Use Python 3.11+ on PATH for preference computation. From the repo root:
+python -m pip install ./ml
+# 3. Use a disposable, migrated database. Playwright seeds fixed vectors and
+# saves test recommendation history. No model download or TMDB token is needed.
 export CINESPHERE_E2E_DATABASE_URL="postgresql://cinesphere_user:cinesphere_dev_password@localhost:5432/cinesphere_test?schema=public"
 pnpm test:e2e
 

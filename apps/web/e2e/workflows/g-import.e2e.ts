@@ -7,7 +7,7 @@
  * and successful CSV import with result link back to My Library.
  */
 import { test, expect } from '@playwright/test';
-import { E2E_MOVIE_TMDB_ID } from '../global-setup';
+import { E2E_MOVIE_TMDB_ID, E2E_TV_TITLE, E2E_TV_TMDB_ID } from '../global-setup';
 import { deleteLibraryEntriesByIds, listLibraryEntries } from '../helpers/api';
 import { navigateTo } from '../helpers/pages';
 
@@ -154,5 +154,33 @@ test.describe('Workflow G — Data Import', () => {
 
     await expect(page).toHaveURL(/\/library/);
     await expect(page.getByText('[E2E] Inception Test Film')).toBeVisible();
+  });
+
+  test('G4: JSON import persists a TV rating and notes in My Library', async ({ page }) => {
+    await navigateTo(page, '/import');
+    const entry = {
+      mediaType: 'TV',
+      tmdbId: E2E_TV_TMDB_ID,
+      status: 'WATCHING',
+      personalRating: 8.5,
+      notes: 'Imported TV notes',
+    };
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'library.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ version: '1.0', entries: [entry] })),
+    });
+    await page.getByRole('button', { name: 'Import File' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '✓ Import Complete' })).toBeVisible({
+      timeout: 15000,
+    });
+    await page.getByRole('link', { name: 'View My Library' }).click();
+    await expect(page).toHaveURL(/\/library$/);
+    await page.reload();
+    const card = page.getByTestId('library-card').filter({ hasText: E2E_TV_TITLE });
+    await expect(card).toContainText(/Watching/i);
+    await card.getByRole('button', { name: 'Manage Tracking' }).click();
+    await expect(page.locator('#detail-rating-select')).toHaveValue('8.5');
+    await expect(page.locator('#detail-notes-input')).toHaveValue(entry.notes);
   });
 });

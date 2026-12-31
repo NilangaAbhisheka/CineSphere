@@ -87,6 +87,7 @@ export async function createLibraryEntry(payload: {
   mediaType: 'MOVIE' | 'TV';
   tmdbId: number;
   status?: string;
+  personalRating?: number;
 }): Promise<LibraryEntryItem> {
   const res = await fetch(`${API_BASE}/library`, {
     method: 'POST',
@@ -95,6 +96,7 @@ export async function createLibraryEntry(payload: {
       mediaType: payload.mediaType,
       tmdbId: payload.tmdbId,
       status: payload.status ?? 'PLAN_TO_WATCH',
+      personalRating: payload.personalRating,
     }),
   });
   if (!res.ok) {

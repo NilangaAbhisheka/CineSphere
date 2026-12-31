@@ -10,6 +10,7 @@ import { E2E_MOVIE_TITLE } from '../global-setup';
 import { listLibraryEntries, deleteLibraryEntry } from '../helpers/api';
 import {
   navigateTo,
+  stubDiscoveryFeeds,
   switchToLocalCatalogueTab,
   searchLocalCatalogue,
   clickAddToLibraryOnFirstCard,
@@ -36,7 +37,7 @@ test.afterAll(async () => {
 
 test.describe('Workflow A — Movie Lifecycle', () => {
   test('A1: Discover (Local Library) → Add movie to library', async ({ page }) => {
-    // Navigate to Discover
+    await stubDiscoveryFeeds(page);
     await navigateTo(page, '/discover');
     await expect(page.getByRole('heading', { name: 'Discover Entertainment' })).toBeVisible();
 

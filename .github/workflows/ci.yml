@@ -268,7 +268,7 @@ jobs:
       CINESPHERE_E2E_DATABASE_URL: postgresql://cinesphere_user:cinesphere_test_password@localhost:5432/cinesphere_test?schema=public
       CINESPHERE_SINGLE_USER_ID: a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11
       NEXT_PUBLIC_API_URL: http://localhost:4000/api
-      TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
+      TMDB_READ_ACCESS_TOKEN: ''
 
     steps:
       - name: Check out repository
@@ -299,6 +299,13 @@ jobs:
 
       - name: Install Playwright Chromium
         run: pnpm --filter @cinesphere/web exec playwright install chromium --with-deps
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install preference computation dependencies for recommendation E2E
+        run: python -m pip install ./ml
 
       - name: Build API for production
         run: pnpm --filter @cinesphere/api build

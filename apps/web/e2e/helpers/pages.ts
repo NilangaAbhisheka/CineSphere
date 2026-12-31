@@ -8,6 +8,13 @@ import { type Page, expect } from '@playwright/test';
 
 // ── Navigation ───────────────────────────────────────────────────────────────
 
+export async function stubDiscoveryFeeds(page: Page): Promise<void> {
+  // Discovery opens on the remote feed. Keep only that initial feed offline.
+  await page.route('**/api/discover/tmdb/{trending,popular}/**', (route) =>
+    route.fulfill({ json: { page: 1, results: [], total_pages: 0, total_results: 0 } }),
+  );
+}
+
 export async function navigateTo(
   page: Page,
   path: '/' | '/discover' | '/library' | '/statistics' | '/import' | '/export',

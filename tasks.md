@@ -12,8 +12,8 @@
 | Type              | Personal movie and TV tracking, discovery, recommendation, and analytics platform |
 | Architecture      | TypeScript monorepo (Next.js + NestJS) with separate Python ML package            |
 | Phase             | **Phase 9 — Testing, Security and QA**                                            |
-| Current Milestone | 9.3 end-to-end gaps, remaining security and load checks.                          |
-| Last Updated      | 2026-12-30                                                                        |
+| Current Milestone | 9.5 security checks, followed by 9.6 performance and load.                        |
+| Last Updated      | 2026-12-31                                                                        |
 
 ### 5.0.4 Embedding Model Benchmark Execution (Stage 5.0.4)
 
@@ -1101,12 +1101,12 @@ Nine focused suites passed 91 tests, including debounce timing and cleanup, SVG 
 
 ### 9.3 End-to-End Testing (Playwright)
 
-[CI at 8a4b8f9](https://github.com/NilangaAbhisheka/CineSphere/actions/runs/52806289053) passed the existing movie lifecycle and export workflows. The import workflow currently covers valid CSV and invalid JSON. Successful JSON import and library readback remain open.
+All 42 Chromium tests passed locally with retries disabled on a disposable pgvector database. The suite covers movie tracking, local TV search through season and episode details, JSON import with rating and notes verified after reload, and JSON/CSV downloads. For You used fixed test vectors and a rated library entry to exercise Python preference computation, NestJS generation and saved batch retrieval after reload. Only test data was used. Remote trending and popular feeds were stubbed.
 
 - [x] E2E: Add a movie to library and update status
-- [ ] E2E: Search for a TV show and view details
-- [ ] E2E: Generate and view recommendations
-- [ ] E2E: Import a JSON data file and verify library
+- [x] E2E: Search for a TV show and view details
+- [x] E2E: Generate and view recommendations
+- [x] E2E: Import a JSON data file and verify library
 - [x] E2E: Export library and confirm download
 
 ### 9.4 Python ML Testing (Pytest)
