@@ -152,7 +152,8 @@ describe('VectorRepository', () => {
       const result = await repository.isPgvectorInstalled();
 
       expect(result.installed).toBe(false);
-      expect(result.comment).toContain('Connection terminated');
+      expect(result.comment).toBe('Database query failed');
+      expect(JSON.stringify(result)).not.toContain('Connection terminated');
     });
   });
 

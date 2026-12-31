@@ -12,7 +12,9 @@ export const candidate = { tmdbId: 9000102, title: '[E2E] Lunar Mission', x: 0.8
 
 // Model the eligible TMDB branch on a disposable test DB only. The original
 // synthetic catalogue rows stay ineligible. No TMDB calls or model downloads.
-export async function seedRecommendationMovies(): Promise<void> {
+export async function seedRecommendationMovies(
+  movies: readonly (typeof anchor)[] = [anchor, candidate],
+): Promise<void> {
   const connectionString = getE2eDatabaseUrl();
   const client = new Client({ connectionString });
   await client.connect();
@@ -21,7 +23,7 @@ export async function seedRecommendationMovies(): Promise<void> {
     if (db.rows[0].name !== new URL(connectionString).pathname.slice(1))
       throw new Error('Unexpected E2E database');
     await client.query('BEGIN');
-    for (const { tmdbId, title, x, y } of [anchor, candidate]) {
+    for (const { tmdbId, title, x, y } of movies) {
       const overview = title + ' explores space.';
       await client.query(
         `INSERT INTO movies ("tmdbId",title,overview,provenance) VALUES ($1,$2,$3,'TMDB') ON CONFLICT ("tmdbId") DO NOTHING`,

@@ -65,6 +65,8 @@ type TrackedImportOutcome =
       validationErrorCount: number;
     };
 
+const JSON_BATCH_SIZE = 500;
+
 @Injectable()
 export class ImportService {
   private readonly logger = new Logger(ImportService.name);
@@ -434,8 +436,31 @@ export class ImportService {
     const resolvedIds = new Map<number, { movieId?: string; tvShowId?: string }>();
     const errors: ImportValidationError[] = [];
 
+    // Prefetch local catalogue matches in bounded groups. Missing titles still
+    // use the normal per-entry resolution and ingestion path.
+
+    for (let start = 0; entries.length > 1 && start < entries.length; start += JSON_BATCH_SIZE) {
+      const group = entries.slice(start, start + JSON_BATCH_SIZE);
+      for (const type of ['MOVIE', 'TV'] as const) {
+        const ids = group.filter((e) => e.mediaType === type).map((e) => e.tmdbId);
+        if (!ids.length) continue;
+        const query = { where: { tmdbId: { in: ids } }, select: { id: true, tmdbId: true } };
+        await onProgress();
+        const items =
+          type === 'MOVIE'
+            ? await this.prisma.movie.findMany(query)
+            : await this.prisma.tvShow.findMany(query);
+        const local = new Map(items.map((item) => [item.tmdbId, item.id]));
+        group.forEach((e, i) => {
+          if (e.mediaType !== type) return;
+          const id = local.get(e.tmdbId);
+          if (id) resolvedIds.set(start + i, type === 'MOVIE' ? { movieId: id } : { tvShowId: id });
+        });
+      }
+    }
     for (let i = 0; i < entries.length; i++) {
       await onProgress();
+      if (resolvedIds.has(i)) continue;
       const entry = entries[i];
       try {
         if (entry.mediaType === 'MOVIE') {
@@ -556,11 +581,34 @@ export class ImportService {
     const newEntries: Array<{ entry: ImportEntry; index: number }> = [];
     let skippedCount = 0;
 
+    const existing = new Set<string>();
+    if (entries.length > 1) {
+      const ids = Array.from(resolvedIds.values());
+      for (let start = 0; start < ids.length; start += JSON_BATCH_SIZE) {
+        const group = ids.slice(start, start + JSON_BATCH_SIZE);
+        const matches = await this.prisma.userLibraryEntry.findMany({
+          where: {
+            userId,
+            OR: [
+              { movieId: { in: group.flatMap((r) => (r.movieId ? [r.movieId] : [])) } },
+              { tvShowId: { in: group.flatMap((r) => (r.tvShowId ? [r.tvShowId] : [])) } },
+            ],
+          },
+          select: { movieId: true, tvShowId: true },
+        });
+        for (const row of matches)
+          existing.add(row.movieId ? 'MOVIE:' + row.movieId : 'TV:' + row.tvShowId);
+      }
+    }
     for (let i = 0; i < entries.length; i++) {
       const resolved = resolvedIds.get(i);
-      if (!resolved) continue;
-
-      const exists = await this.entryExistsForUser(userId, resolved.movieId, resolved.tvShowId);
+      if (!resolved) throw new Error('Missing validated import reference.');
+      const exists =
+        entries.length === 1
+          ? await this.entryExistsForUser(userId, resolved.movieId, resolved.tvShowId)
+          : existing.has(
+              resolved.movieId ? 'MOVIE:' + resolved.movieId : 'TV:' + resolved.tvShowId,
+            );
       if (exists) {
         skippedCount++;
       } else {
@@ -581,26 +629,50 @@ export class ImportService {
   ): Promise<number> {
     return this.prisma.$transaction(
       async (tx) => {
+        const dataFor = ({
+          entry,
+          index,
+        }: {
+          entry: ImportEntry;
+          index: number;
+        }): Prisma.UserLibraryEntryCreateManyInput => {
+          const resolved = resolvedIds.get(index)!;
+          return {
+            userId,
+            mediaType: entry.mediaType,
+            movieId: resolved.movieId ?? null,
+            tvShowId: resolved.tvShowId ?? null,
+            status: entry.status,
+            personalRating:
+              entry.personalRating == null
+                ? null
+                : new Prisma.Decimal(entry.personalRating.toFixed(2)),
+            notes: entry.notes ?? null,
+            ...(entry.createdAt ? { createdAt: new Date(entry.createdAt) } : {}),
+          };
+        };
         let importedCount = 0;
-
+        if (
+          newEntries.length > 1 &&
+          newEntries.every(
+            ({ entry }) =>
+              !entry.viewingEvents?.length &&
+              !entry.episodeProgress?.length &&
+              !entry.seasonRatings?.length,
+          )
+        ) {
+          for (let start = 0; start < newEntries.length; start += JSON_BATCH_SIZE) {
+            const result = await tx.userLibraryEntry.createMany({
+              data: newEntries.slice(start, start + JSON_BATCH_SIZE).map(dataFor),
+            });
+            importedCount += result.count;
+          }
+          return importedCount;
+        }
         for (const { entry, index } of newEntries) {
           const resolved = resolvedIds.get(index)!;
-
-          // Create the library entry
           const libraryEntry = await tx.userLibraryEntry.create({
-            data: {
-              userId,
-              mediaType: entry.mediaType === 'MOVIE' ? 'MOVIE' : 'TV',
-              movieId: resolved.movieId ?? null,
-              tvShowId: resolved.tvShowId ?? null,
-              status: entry.status as 'PLAN_TO_WATCH' | 'WATCHING' | 'COMPLETED' | 'DROPPED',
-              personalRating:
-                entry.personalRating !== undefined && entry.personalRating !== null
-                  ? new Prisma.Decimal(entry.personalRating.toFixed(2))
-                  : null,
-              notes: entry.notes ?? null,
-              ...(entry.createdAt ? { createdAt: new Date(entry.createdAt) } : {}),
-            },
+            data: dataFor({ entry, index }),
           });
 
           // Viewing events (movies only)

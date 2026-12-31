@@ -74,7 +74,7 @@ export class TmdbService {
   }
 
   public async ingestMovie(tmdbId: number): Promise<IngestMovieResult> {
-    this.logger.log(`Fetching movie with TMDB ID ${tmdbId}...`);
+    this.logger.log('Fetching TMDB movie...');
 
     let rawMovie: TmdbMovieDetailsResponse;
     try {
@@ -90,7 +90,7 @@ export class TmdbService {
     const mapped = TmdbMapper.mapMovie(rawMovie);
     const { id, syncedAt } = await this.catalogueRepo.saveMovie(mapped);
 
-    this.logger.log(`Successfully ingested movie (TMDB ${tmdbId}).`);
+    this.logger.log('Successfully ingested movie.');
 
     return {
       id,
@@ -104,7 +104,7 @@ export class TmdbService {
   }
 
   public async ingestTvShow(tmdbId: number): Promise<IngestTvShowResult> {
-    this.logger.log(`Fetching TV show with TMDB ID ${tmdbId}...`);
+    this.logger.log('Fetching TMDB TV show...');
 
     let rawShow: TmdbTvShowDetailsResponse;
     try {
@@ -138,12 +138,12 @@ export class TmdbService {
         totalEpisodes += episodeCount;
         seasonsSaved++;
       } catch {
-        this.logger.warn(`Could not fetch/persist season ${s.seasonNumber} for show ${tmdbId}.`);
+        this.logger.warn('Could not fetch or persist a season.');
       }
     }
 
     this.logger.log(
-      `Successfully ingested TV show (TMDB ${tmdbId}) -> ${seasonsSaved}/${mappedShow.seasons.length} seasons, ${totalEpisodes} episodes`,
+      `Successfully ingested TV show -> ${seasonsSaved}/${mappedShow.seasons.length} seasons, ${totalEpisodes} episodes`,
     );
 
     const isPartial = seasonsSaved < mappedShow.seasons.length;

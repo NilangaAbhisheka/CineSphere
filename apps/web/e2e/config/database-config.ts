@@ -108,22 +108,19 @@ export function getE2eDatabaseUrl(): string {
     parsed = new URL(url.trim());
   } catch {
     throw new Error(
-      `CINESPHERE_E2E_DATABASE_URL is not a valid URL: "${url}"\n` +
+      `CINESPHERE_E2E_DATABASE_URL is not a valid URL.\n` +
         'Expected format: postgresql://USER:PASSWORD@HOST:PORT/DATABASE_NAME?schema=public',
     );
   }
 
   if (parsed.protocol !== 'postgresql:' && parsed.protocol !== 'postgres:') {
-    throw new Error(
-      `CINESPHERE_E2E_DATABASE_URL must use the postgresql:// protocol.\n` +
-        `Received protocol: "${parsed.protocol}"`,
-    );
+    throw new Error('CINESPHERE_E2E_DATABASE_URL must use the postgresql:// protocol.');
   }
 
   const dbName = extractDatabaseName(url.trim());
 
   if (!dbName) {
-    throw new Error(`CINESPHERE_E2E_DATABASE_URL does not contain a database name: "${url}"`);
+    throw new Error(`CINESPHERE_E2E_DATABASE_URL does not contain a database name.`);
   }
 
   // Reject the exact development database name (case-insensitive exact match)
@@ -131,7 +128,7 @@ export function getE2eDatabaseUrl(): string {
     throw new Error(
       [
         '',
-        `CINESPHERE_E2E_DATABASE_URL targets the development database "${dbName}".`,
+        `CINESPHERE_E2E_DATABASE_URL targets the development database.`,
         '',
         'E2E tests must NEVER run against the development database.',
         'Create and configure a dedicated E2E database (e.g. "cinesphere_test").',
@@ -147,14 +144,14 @@ export function getE2eDatabaseUrl(): string {
     throw new Error(
       [
         '',
-        `CINESPHERE_E2E_DATABASE_URL targets database "${dbName}".`,
+        `CINESPHERE_E2E_DATABASE_URL requires a dedicated test database.`,
         '',
         'The E2E database name must contain "test" or "e2e" as a distinct token',
         '(delimited by string boundaries, underscores, or hyphens).',
         'This prevents accidental use of a non-test database.',
         '',
         `Approved examples: "cinesphere_test", "cinesphere-test", "cinesphere_e2e", "test_cinesphere"`,
-        `Rejected:          "${dbName}"`,
+
         '',
       ].join('\n'),
     );

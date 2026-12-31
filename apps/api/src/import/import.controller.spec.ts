@@ -44,6 +44,21 @@ describe('ImportController', () => {
     }
   });
 
+  it.each(['importJson', 'importCsv'] as const)(
+    'keeps internal failures private for %s',
+    async (method) => {
+      const file = { size: 2, buffer: Buffer.from('[]') } as Express.Multer.File;
+      importService[method].mockRejectedValueOnce(new Error('private input'));
+      await expect(controller[method](file)).rejects.toMatchObject({
+        status: 500,
+        message: 'Import failed. Check the import pipeline status.',
+      });
+      const validation = new BadRequestException('Malformed input.');
+      importService[method].mockRejectedValueOnce(validation);
+      await expect(controller[method](file)).rejects.toBe(validation);
+    },
+  );
+
   describe('importJson', () => {
     it('throws BadRequestException if no file is provided', async () => {
       await expect(controller.importJson(undefined as never)).rejects.toThrow(BadRequestException);

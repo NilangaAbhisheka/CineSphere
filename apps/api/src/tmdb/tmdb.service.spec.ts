@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 import { TmdbService } from './tmdb.service.js';
 import { TmdbHttpClient } from './tmdb-http.client.js';
 import { CatalogueRepository } from './catalogue.repository.js';
@@ -99,6 +99,16 @@ describe('TmdbService', () => {
   });
 
   describe('ingestMovie', () => {
+    it('keeps requested title IDs out of movie ingestion logs', async () => {
+      const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+      try {
+        httpClient.get.mockRejectedValueOnce(new Error('404'));
+        await expect(service.ingestMovie(9999999)).rejects.toThrow(NotFoundException);
+        expect(log.mock.calls).toEqual([['Fetching TMDB movie...']]);
+      } finally {
+        log.mockRestore();
+      }
+    });
     it('fetches, maps, and persists a movie successfully', async () => {
       const mockMovieResponse: TmdbMovieDetailsResponse = {
         id: 550,

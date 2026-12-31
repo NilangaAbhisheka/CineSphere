@@ -173,6 +173,35 @@ describe('Import Integration Tests', () => {
   // ── JSON Import Tests ────────────────────────────────────────────────────────
 
   describe('JSON import', () => {
+    it('bulk imports flat movie and TV entries once and preserves existing ratings on replay', async () => {
+      const movie = await createMovie('Bulk movie');
+      const show = await createTvShow('Bulk TV');
+      const doc = {
+        version: '1.0',
+        entries: [
+          { tmdbId: movie.tmdbId, mediaType: 'MOVIE', status: 'COMPLETED', personalRating: 8.5 },
+          { tmdbId: show.tmdbId, mediaType: 'TV', status: 'WATCHING', notes: 'bulk note' },
+        ],
+      };
+      expect(await importService.importJson(makeJsonBuffer(doc))).toMatchObject({
+        success: true,
+        imported: 2,
+        skipped: 0,
+      });
+      doc.entries[0].personalRating = 2;
+      expect(await importService.importJson(makeJsonBuffer(doc))).toMatchObject({
+        success: true,
+        imported: 0,
+        skipped: 2,
+      });
+      const rows = await prisma.userLibraryEntry.findMany({
+        where: { userId: SINGLE_USER_ID, OR: [{ movieId: movie.id }, { tvShowId: show.id }] },
+      });
+      expect(rows).toHaveLength(2);
+      expect(Number(rows.find((row) => row.movieId === movie.id)?.personalRating)).toBe(8.5);
+      expect(rows.find((row) => row.tvShowId === show.id)?.notes).toBe('bulk note');
+    });
+
     it('successfully imports a movie library entry', async () => {
       const movie = await createMovie('Import Test Movie A');
       mockTmdbService.ingestMovie.mockResolvedValue({ id: movie.id } as never);

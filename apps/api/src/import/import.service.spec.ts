@@ -547,6 +547,8 @@ describe('ImportService', () => {
       try {
         jest.setSystemTime(new Date('2026-11-27T00:00:00Z'));
 
+        Object.assign(mockPrismaMovie, { findMany: jest.fn().mockResolvedValue([]) });
+        Object.assign(mockPrismaULE, { findMany: jest.fn().mockResolvedValue([]) });
         mockPrismaMovie.findUnique.mockImplementation(async () => {
           jest.advanceTimersByTime(35_000);
           return { id: 'movie-uuid' };
@@ -554,7 +556,7 @@ describe('ImportService', () => {
         mockPrismaULE.count.mockResolvedValue(0);
         (mockPrismaService.$transaction as jest.Mock).mockImplementation(
           async (fn: (tx: unknown) => Promise<number>) =>
-            fn({ userLibraryEntry: { create: jest.fn().mockResolvedValue({ id: 'ule-uuid' }) } }),
+            fn({ userLibraryEntry: { createMany: jest.fn().mockResolvedValue({ count: 3 }) } }),
         );
 
         const doc = {

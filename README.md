@@ -304,6 +304,14 @@ python -m pip install ./ml
 export CINESPHERE_E2E_DATABASE_URL="postgresql://cinesphere_user:cinesphere_dev_password@localhost:5432/cinesphere_test?schema=public"
 pnpm test:e2e
 
+# Optional Phase 9.6 load check. Use a separate empty, migrated local pgvector
+# database named cinesphere_test_load. Set CINESPHERE_E2E_DATABASE_URL to its
+# URL and NEXT_PUBLIC_API_URL to http://localhost:4000/api before building.
+# Leave ports 3000/4000 free. This writes synthetic test data and history.
+pnpm --filter @cinesphere/api build
+pnpm --filter @cinesphere/web build
+pnpm --filter @cinesphere/web exec playwright test --config ../../playwright.load.config.ts
+
 # Frontend component tests specifically
 pnpm --filter @cinesphere/web test
 

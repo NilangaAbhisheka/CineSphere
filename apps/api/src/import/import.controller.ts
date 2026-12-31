@@ -10,6 +10,8 @@ import {
   BadRequestException,
   Controller,
   HttpCode,
+  HttpException,
+  InternalServerErrorException,
   HttpStatus,
   Logger,
   Post,
@@ -27,6 +29,20 @@ export class ImportController {
   private readonly logger = new Logger(ImportController.name);
 
   constructor(private readonly importService: ImportService) {}
+
+  // Preserve explicit validation responses. Arbitrary driver exceptions must
+  // never reach the default exception logger with the import payload attached.
+  private async runImport(
+    format: 'importJson' | 'importCsv',
+    buffer: Buffer,
+  ): Promise<ImportResponse> {
+    try {
+      return await this.importService[format](buffer);
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException('Import failed. Check the import pipeline status.');
+    }
+  }
 
   @Post('json')
   @HttpCode(HttpStatus.OK)
@@ -79,7 +95,7 @@ export class ImportController {
 
     this.logger.log(`JSON import requested: size=${file.size} bytes`);
 
-    const result = await this.importService.importJson(file.buffer);
+    const result = await this.runImport('importJson', file.buffer);
 
     this.logger.log(
       `JSON import complete: imported=${result.imported}, skipped=${result.skipped}, errors=${result.errors.length}`,
@@ -141,7 +157,7 @@ export class ImportController {
 
     this.logger.log(`CSV import requested: size=${file.size} bytes`);
 
-    const result = await this.importService.importCsv(file.buffer);
+    const result = await this.runImport('importCsv', file.buffer);
 
     this.logger.log(
       `CSV import complete: imported=${result.imported}, skipped=${result.skipped}, errors=${result.errors.length}`,

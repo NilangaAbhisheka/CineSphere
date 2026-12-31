@@ -50,6 +50,7 @@ describe('PrismaService.checkConnection', () => {
     const result = await service.checkConnection();
 
     expect(result.connected).toBe(false);
-    expect(result.error).toContain('pg_control_system');
+    expect(result.error).toBe('Database connection check failed.');
+    expect(JSON.stringify(result)).not.toContain('pg_control_system');
   });
 });
