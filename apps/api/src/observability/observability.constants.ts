@@ -48,6 +48,7 @@ export const ALLOWED_METADATA_KEYS = [
   'selectedCount',
   'deferredAtSelection',
   'completionScope',
+  'catalogueRunId',
   'selectionCursor',
   'selectionLeaseToken',
   'batchesSucceeded',

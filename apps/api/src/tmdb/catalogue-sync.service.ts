@@ -16,6 +16,7 @@ import { TmdbService } from './tmdb.service.js';
 
 export type SyncResult =
   | { status: 'BUSY' }
+  | { status: 'UP_TO_DATE' }
   | {
       status: 'SUCCEEDED' | 'PARTIAL_SUCCESS' | 'FAILED';
       runId: string;
@@ -33,10 +34,15 @@ export class CatalogueSyncService {
     private readonly tracking: PipelineTrackingService,
   ) {}
 
+  public async lastDailyStart(): Promise<Date | null> {
+    return this.repository.lastDailyStart();
+  }
+
   public async run(
     triggerType: 'MANUAL' | 'SCHEDULED',
     pagesPerFeed = 1,
     scope: 'feeds' | 'daily' = 'feeds',
+    scheduledFor?: Date,
   ): Promise<SyncResult> {
     const lease = await this.repository.acquire();
     if (!lease) return { status: 'BUSY' };
@@ -53,6 +59,7 @@ export class CatalogueSyncService {
       pagesFailed: 0,
       duplicateCount: 0,
       protectedCount: 0,
+      partialTvCount: 0,
       unchangedCount: 0,
       retryCount: 0,
       unresolvedCount: 0,
@@ -60,6 +67,12 @@ export class CatalogueSyncService {
     };
     let failurePhase = 'discovery';
     try {
+      // A startup check and a cron tick (or two API instances) can race.
+      // Check again under the lease before starting telemetry or TMDB calls.
+      if (scheduledFor && triggerType === 'SCHEDULED' && scope === 'daily') {
+        const last = await this.repository.lastDailyStart();
+        if (last && last >= scheduledFor) return { status: 'UP_TO_DATE' };
+      }
       runId = await this.tracking.startRun({
         pipelineName: PIPELINE_NAMES.CATALOGUE_SYNC,
         triggerType,
@@ -90,13 +103,17 @@ export class CatalogueSyncService {
       // Bound retries independently so persistent failures cannot crowd out fresh discoveries.
       const key = (item: CatalogueCandidate): string => `${item.media}:${item.tmdbId}`;
       const selected = new Map(discovery.candidates.map((item) => [key(item), item]));
+      // Retain this flag across a retry even if a finale changes the header to Ended.
+      if (scope === 'daily') {
+        for (const show of await this.repository.ongoingShows()) selected.set(key(show), show);
+      }
       const deferred: CatalogueCandidate[] = [];
       const selectionLimit = selected.size + 20 * pagesPerFeed;
       for (const item of pending) {
         if (!selected.has(key(item)) && selected.size >= selectionLimit) {
           deferred.push(item);
         } else {
-          selected.set(key(item), item);
+          if (!selected.get(key(item))?.refreshSeasons) selected.set(key(item), item);
           metadata.retryCount++;
         }
       }
@@ -110,7 +127,18 @@ export class CatalogueSyncService {
         await maintain();
         counters.recordsRead++;
         try {
-          const { outcome } = await this.tmdb.syncCandidate(item.media, item.tmdbId, lease);
+          const { outcome, partialTv } = await this.tmdb.syncCandidate(
+            item.media,
+            item.tmdbId,
+            lease,
+            scope === 'daily' || item.refreshSeasons
+              ? { ongoing: !!item.refreshSeasons, maintain }
+              : undefined,
+          );
+          if (partialTv) {
+            metadata.partialTvCount++;
+            failedCandidates.push({ ...item, refreshSeasons: true });
+          }
           if (outcome === 'inserted') counters.recordsInserted++;
           else if (outcome === 'updated') counters.recordsUpdated++;
           else {

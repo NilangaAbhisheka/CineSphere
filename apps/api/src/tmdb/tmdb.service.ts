@@ -7,7 +7,7 @@ import {
   TmdbTvSearchResult,
 } from '@cinesphere/shared';
 import { TmdbHttpClient } from './tmdb-http.client.js';
-import { feedPath } from './catalogue-discovery.js';
+import { feedPath, ONGOING_TV_STATUSES } from './catalogue-discovery.js';
 import type { SyncLease } from './catalogue-sync.repository.js';
 import { TmdbMapper } from './tmdb.mapper.js';
 import { CatalogueRepository, CatalogueSyncResult } from './catalogue.repository.js';
@@ -44,6 +44,7 @@ export class TmdbService {
     media: 'movie' | 'tv',
     tmdbId: number,
     lease: SyncLease,
+    daily?: { ongoing: boolean; maintain: () => Promise<void> },
   ): Promise<CatalogueSyncResult> {
     if (media === 'movie') {
       const raw = await this.movieDetails(tmdbId);
@@ -63,6 +64,7 @@ export class TmdbService {
     if (
       raw.id !== tmdbId ||
       !raw.name?.trim() ||
+      (daily?.ongoing && !raw.status?.trim()) ||
       raw.overview === undefined ||
       !Array.isArray(raw.genres) ||
       !Array.isArray(raw.keywords?.results) ||
@@ -70,7 +72,51 @@ export class TmdbService {
     ) {
       throw new Error('Incomplete or mismatched TMDB TV response');
     }
-    return this.catalogueRepo.syncHeader(TmdbMapper.mapTvShow(raw), lease);
+    const mapped = TmdbMapper.mapTvShow(raw);
+    const result = await this.catalogueRepo.syncHeader(mapped, lease);
+    if (
+      !daily ||
+      result.outcome === 'protected' ||
+      (!daily.ongoing && !ONGOING_TV_STATUSES.includes(mapped.status ?? ''))
+    )
+      return result;
+    if (!Array.isArray(raw.seasons)) return { ...result, partialTv: true };
+
+    const counts = await this.catalogueRepo.seasonCounts(result.id);
+    const numbers = raw.seasons.map((s) => s.season_number);
+    if (
+      numbers.some((n) => !Number.isInteger(n) || n < 0) ||
+      new Set(numbers).size !== numbers.length
+    )
+      return { ...result, partialTv: true };
+    const latest = Math.max(0, ...numbers);
+    let incomplete =
+      raw.number_of_seasons != null &&
+      numbers.filter((n) => n > 0).length !== raw.number_of_seasons;
+    for (const season of raw.seasons) {
+      const number = season.season_number;
+      if (!Number.isSafeInteger(season.id) || !season.id || season.id < 1) {
+        incomplete = true;
+        continue;
+      }
+      // Refresh the latest season even if only air dates or titles changed.
+      if (number !== latest && counts.has(number) && counts.get(number) === season.episode_count)
+        continue;
+      await daily.maintain();
+      try {
+        const received = await this.ingestTvSeason(result.id, tmdbId, number, {
+          lease,
+          seasonId: season.id,
+          expectedEpisodes: season.episode_count,
+          existingEpisodes: counts.get(number) ?? 0,
+        });
+        if (season.episode_count != null && received !== season.episode_count) incomplete = true;
+      } catch {
+        incomplete = true;
+        await daily.maintain();
+      }
+    }
+    return incomplete ? { ...result, partialTv: true } : result;
   }
 
   public async ingestMovie(tmdbId: number): Promise<IngestMovieResult> {
@@ -126,16 +172,7 @@ export class TmdbService {
     // Ingest each season and its episodes in isolated transactions
     for (const s of mappedShow.seasons) {
       try {
-        const rawSeason = await this.httpClient.get<TmdbSeasonDetailsResponse>(
-          `/tv/${tmdbId}/season/${s.seasonNumber}`,
-        );
-        const mappedSeason = TmdbMapper.mapSeason(rawSeason);
-
-        const { episodeCount } = await this.catalogueRepo.saveSeasonAndEpisodes(
-          showId,
-          mappedSeason,
-        );
-        totalEpisodes += episodeCount;
+        totalEpisodes += await this.ingestTvSeason(showId, tmdbId, s.seasonNumber);
         seasonsSaved++;
       } catch {
         this.logger.warn('Could not fetch or persist a season.');
@@ -160,6 +197,51 @@ export class TmdbService {
       syncedAt,
       isPartial,
     };
+  }
+
+  public async ingestTvSeason(
+    showId: string,
+    tmdbId: number,
+    seasonNumber: number,
+    sync?: {
+      lease: SyncLease;
+      seasonId: number;
+      expectedEpisodes?: number | null;
+      existingEpisodes: number;
+    },
+  ): Promise<number> {
+    const raw = await this.httpClient.get<TmdbSeasonDetailsResponse>(
+      `/tv/${tmdbId}/season/${seasonNumber}`,
+    );
+    if (raw.season_number !== seasonNumber) throw new Error('TMDB returned a different season.');
+    if (
+      sync &&
+      (raw.id !== sync.seasonId ||
+        !Array.isArray(raw.episodes) ||
+        raw.episodes.some(
+          (ep) =>
+            !Number.isSafeInteger(ep.id) ||
+            !ep.id ||
+            ep.id < 1 ||
+            !Number.isInteger(ep.episode_number) ||
+            ep.episode_number < 1,
+        ) ||
+        new Set(raw.episodes.map((ep) => ep.episode_number)).size !== raw.episodes.length ||
+        new Set(raw.episodes.map((ep) => ep.id)).size !== raw.episodes.length)
+    )
+      throw new Error('Incomplete or mismatched TMDB season response');
+    // TMDB's series summary can lag the season endpoint in either direction.
+    // Keep a discrepancy pending and only add unambiguous new episodes.
+    const appendOnly =
+      sync?.expectedEpisodes != null && raw.episodes.length !== sync.expectedEpisodes;
+    if (sync && appendOnly && raw.episodes.length <= sync.existingEpisodes)
+      throw new Error('Inconsistent TMDB episode count');
+    const { episodeCount } = await this.catalogueRepo.saveSeasonAndEpisodes(
+      showId,
+      TmdbMapper.mapSeason(raw),
+      sync ? { lease: sync.lease, tmdbId, appendOnly } : undefined,
+    );
+    return episodeCount;
   }
 
   public async searchMovies(

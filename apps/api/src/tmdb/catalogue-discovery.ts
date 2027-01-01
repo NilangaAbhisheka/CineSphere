@@ -22,7 +22,10 @@ export function feedPath(media: Media, feed: Feed, window: 'day' | 'week' = 'day
 export interface CatalogueCandidate {
   media: Media;
   tmdbId: number;
+  refreshSeasons?: boolean;
 }
+
+export const ONGOING_TV_STATUSES = ['Returning Series', 'In Production'];
 
 export interface CatalogueDiscovery {
   candidates: CatalogueCandidate[];

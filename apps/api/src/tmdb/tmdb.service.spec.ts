@@ -20,6 +20,7 @@ describe('TmdbService', () => {
 
     catalogueRepo = {
       syncHeader: jest.fn(),
+      seasonCounts: jest.fn(),
       saveMovie: jest.fn(),
       saveTvShowHeader: jest.fn(),
       saveSeasonAndEpisodes: jest.fn(),
@@ -34,6 +35,41 @@ describe('TmdbService', () => {
 
   describe('syncCandidate', () => {
     const lease = { owner: 'test-owner', token: 1n };
+    it('refreshes a newly discovered ongoing show and retries incomplete season responses', async () => {
+      const daily = { ongoing: false, maintain: jest.fn().mockResolvedValue(undefined) };
+      const header = {
+        id: 23,
+        name: 'Show',
+        overview: 'Story',
+        status: 'In Production',
+        genres: [],
+        keywords: { id: 23, results: [] },
+        aggregate_credits: { id: 23, cast: [] },
+        number_of_seasons: 2,
+        seasons: [
+          { id: 50, season_number: 1, episode_count: 1 },
+          { id: 51, season_number: 2, episode_count: 2 },
+        ],
+      };
+      catalogueRepo.syncHeader.mockResolvedValue({ id: 'show', outcome: 'unchanged' });
+      catalogueRepo.seasonCounts.mockResolvedValue(
+        new Map([
+          [1, 1],
+          [2, 2],
+        ]),
+      );
+      httpClient.get.mockResolvedValueOnce(header).mockResolvedValueOnce({
+        id: 51,
+        season_number: 2,
+        episodes: [{ id: 100, episode_number: 1 }],
+      });
+      expect(await service.syncCandidate('tv', 23, lease, daily)).toMatchObject({
+        partialTv: true,
+      });
+      expect(httpClient.get).toHaveBeenCalledTimes(2);
+      expect(httpClient.get).toHaveBeenLastCalledWith('/tv/23/season/2');
+      expect(catalogueRepo.saveSeasonAndEpisodes).not.toHaveBeenCalled();
+    });
     it.each(['movie', 'tv'] as const)(
       'refreshes a %s header without manual ingestion or season requests',
       async (media) => {
@@ -150,6 +186,12 @@ describe('TmdbService', () => {
   });
 
   describe('ingestTvShow', () => {
+    it('rejects a mismatched season response before updating the catalogue', async () => {
+      httpClient.get.mockResolvedValueOnce({ season_number: 2, episodes: [] });
+      await expect(service.ingestTvSeason('show-id', 123, 1)).rejects.toThrow('different season');
+      expect(catalogueRepo.saveSeasonAndEpisodes).not.toHaveBeenCalled();
+    });
+
     it('fetches, maps, and persists a TV show and seasons', async () => {
       const mockTvResponse: TmdbTvShowDetailsResponse = {
         id: 1399,

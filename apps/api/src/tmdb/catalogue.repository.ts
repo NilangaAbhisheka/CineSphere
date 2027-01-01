@@ -15,6 +15,7 @@ import {
 export interface CatalogueSyncResult {
   id: string;
   outcome: 'inserted' | 'updated' | 'unchanged' | 'protected';
+  partialTv?: boolean;
 }
 
 const namedSelection = { select: { tmdbId: true, name: true } } as const;
@@ -233,17 +234,27 @@ export class CatalogueRepository {
               : await tx.tvShow.create({ data: create, select });
         }
 
-        for (const person of changedCast) {
-          const record = await tx.person.upsert({
-            where: { tmdbId: person.tmdbId },
-            update: { name: person.name },
-            create: person,
-            select,
+        // Long-running shows can have thousands of aggregate credits. Keep the
+        // title transaction bounded without bypassing revision triggers on renames.
+        if (changedCast.length) {
+          const names = bySourceId(changedCast);
+          await tx.person.createMany({ data: changedCast, skipDuplicates: true });
+          const people = await tx.person.findMany({
+            where: { tmdbId: { in: [...names.keys()] } },
+            select: { id: true, tmdbId: true, name: true },
+            orderBy: { tmdbId: 'asc' },
           });
-          if (!oldCast.has(person.tmdbId)) {
-            const parent = movie ? { movieId: saved.id } : { tvShowId: saved.id };
-            await tx.personCredit.create({ data: { ...parent, personId: record.id } });
+          if (people.length !== names.size) throw new Error('INCOMPLETE_CAST');
+          const parent = movie ? { movieId: saved.id } : { tvShowId: saved.id };
+          const additions: Prisma.PersonCreditCreateManyInput[] = [];
+          for (const person of people) {
+            const name = names.get(person.tmdbId)!;
+            if (name !== person.name) {
+              await tx.person.update({ where: { id: person.id }, data: { name } });
+            }
+            if (!oldCast.has(person.tmdbId)) additions.push({ ...parent, personId: person.id });
           }
+          if (additions.length) await tx.personCredit.createMany({ data: additions });
         }
         if (removed.length) {
           await tx.personCredit.deleteMany({ where: { id: { in: removed.map((c) => c.id) } } });
@@ -258,27 +269,47 @@ export class CatalogueRepository {
     );
   }
 
+  public async seasonCounts(tvShowId: string): Promise<Map<number, number>> {
+    const seasons = await this.prisma.season.findMany({
+      where: { tvShowId },
+      select: { seasonNumber: true, _count: { select: { episodes: true } } },
+    });
+    return new Map(seasons.map((s) => [s.seasonNumber, s._count.episodes]));
+  }
+
   public async saveSeasonAndEpisodes(
     tvShowId: string,
     seasonData: MappedSeasonData,
+    sync?: { lease: SyncLease; tmdbId: number; appendOnly?: boolean },
   ): Promise<{ seasonId: string; episodeCount: number }> {
     return this.prisma.$transaction(
       async (tx) => {
+        if (sync) {
+          await renewSyncLease(tx, sync.lease);
+          const owners = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM tv_shows WHERE id=${tvShowId}::uuid AND "tmdbId"=${sync.tmdbId}
+              AND provenance='TMDB' FOR SHARE`;
+          if (owners.length !== 1) throw new Error('TV_SYNC_OWNER_CHANGED');
+        }
+        // Never reassign a season number to another TMDB record.
         // 1. Upsert season by composite key [tvShowId, seasonNumber]
         const season = await tx.season.upsert({
           where: {
+            ...(sync ? { OR: [{ tmdbId: null }, { tmdbId: seasonData.tmdbId }] } : {}),
             tvShowId_seasonNumber: {
               tvShowId,
               seasonNumber: seasonData.seasonNumber,
             },
           },
-          update: {
-            tmdbId: seasonData.tmdbId,
-            name: seasonData.name,
-            overview: seasonData.overview,
-            posterPath: seasonData.posterPath,
-            airDate: seasonData.airDate,
-          },
+          update: sync?.appendOnly
+            ? {}
+            : {
+                tmdbId: seasonData.tmdbId,
+                name: seasonData.name,
+                overview: seasonData.overview,
+                posterPath: seasonData.posterPath,
+                airDate: seasonData.airDate,
+              },
           create: {
             tvShowId,
             seasonNumber: seasonData.seasonNumber,
@@ -291,11 +322,76 @@ export class CatalogueRepository {
           select: { id: true },
         });
 
-        // 2. Upsert episodes by composite key [seasonId, episodeNumber]
+        // A long-running season may have hundreds of episodes. Insert new rows
+        // together and avoid rewriting unchanged rows on every daily pass.
+        const existing = new Map(
+          (sync
+            ? await tx.episode.findMany({
+                where: { seasonId: season.id },
+                select: {
+                  episodeNumber: true,
+                  tmdbId: true,
+                  name: true,
+                  overview: true,
+                  airDate: true,
+                  runtime: true,
+                },
+              })
+            : []
+          ).map((ep) => [ep.episodeNumber, ep]),
+        );
+        if (sync && !sync.appendOnly && existing.size) {
+          // A numbering correction can swap two occupied positions. Require
+          // every original ID in the same season, then free the old positions
+          // transactionally. UUIDs, TMDB IDs and progress links never change.
+          const positions = new Map(seasonData.episodes.map((ep) => [ep.tmdbId, ep.episodeNumber]));
+          const moves = [...existing.values()].filter(
+            (ep) =>
+              ep.tmdbId != null &&
+              positions.has(ep.tmdbId) &&
+              positions.get(ep.tmdbId) !== ep.episodeNumber,
+          );
+          if (moves.length) {
+            if ([...existing.values()].some((ep) => !ep.tmdbId || !positions.has(ep.tmdbId)))
+              throw new Error('AMBIGUOUS_EPISODE_RENUMBERING');
+            let temporary = Math.max(...existing.keys(), ...positions.values());
+            if (temporary + moves.length > 2147483647) throw new Error('INVALID_EPISODE_NUMBER');
+            for (const ep of moves) {
+              await tx.episode.update({
+                where: { tmdbId: ep.tmdbId!, seasonId: season.id, episodeNumber: ep.episodeNumber },
+                data: { episodeNumber: ++temporary },
+              });
+              existing.delete(ep.episodeNumber);
+            }
+            for (const ep of moves) {
+              const episodeNumber = positions.get(ep.tmdbId)!;
+              await tx.episode.update({
+                where: { tmdbId: ep.tmdbId!, seasonId: season.id },
+                data: { episodeNumber },
+              });
+              existing.set(episodeNumber, { ...ep, episodeNumber });
+            }
+          }
+        }
+        const additions: Prisma.EpisodeCreateManyInput[] = [];
         let episodeCount = 0;
         for (const ep of seasonData.episodes) {
+          if (sync) {
+            const previous = existing.get(ep.episodeNumber);
+            if (!previous) {
+              additions.push({ seasonId: season.id, ...ep });
+              continue;
+            }
+            if (previous.tmdbId !== null && previous.tmdbId !== ep.tmdbId)
+              throw new Error('EPISODE_IDENTITY_CONFLICT');
+            if (sync.appendOnly || isDeepStrictEqual(previous, ep)) {
+              episodeCount++;
+              continue;
+            }
+          }
           await tx.episode.upsert({
             where: {
+              ...(sync ? { OR: [{ tmdbId: null }, { tmdbId: ep.tmdbId }] } : {}),
               seasonId_episodeNumber: {
                 seasonId: season.id,
                 episodeNumber: ep.episodeNumber,
@@ -321,6 +417,8 @@ export class CatalogueRepository {
           episodeCount++;
         }
 
+        if (additions.length)
+          episodeCount += (await tx.episode.createMany({ data: additions })).count;
         return { seasonId: season.id, episodeCount };
       },
       { maxWait: 10000, timeout: 20000 },

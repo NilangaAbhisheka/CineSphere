@@ -4,6 +4,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { UniverseModule } from './universe/universe.module.js';
 import { CatalogueScheduler } from './tmdb/catalogue.scheduler.js';
 import { DatabaseModule } from './database/database.module.js';
+import { PrismaService } from './database/prisma.service.js';
+import { EmbeddingBatchService } from './embeddings/embedding-batch.service.js';
 import { HealthModule } from './health/health.module.js';
 import { TmdbModule } from './tmdb/tmdb.module.js';
 import { CatalogueModule } from './catalogue/catalogue.module.js';
@@ -35,6 +37,13 @@ import { ObservabilityModule } from './observability/observability.module.js';
     ImportModule,
     ExportModule,
   ],
-  providers: [CatalogueScheduler],
+  providers: [
+    CatalogueScheduler,
+    {
+      provide: EmbeddingBatchService,
+      inject: [PrismaService],
+      useFactory: (db: PrismaService): EmbeddingBatchService => new EmbeddingBatchService(db),
+    },
+  ],
 })
 export class AppModule {}

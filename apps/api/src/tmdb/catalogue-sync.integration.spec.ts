@@ -73,6 +73,209 @@ describe('CatalogueSyncService with PostgreSQL', () => {
   });
   afterAll(async () => db.$disconnect());
 
+  it('keeps watched episode IDs through a TMDB number swap and rejects an ambiguous replacement', async () => {
+    const show = await db.tvShow.create({
+      data: { tmdbId: id, name: 'Show', status: 'Returning Series', provenance: 'TMDB' },
+    });
+    const season = await db.season.create({
+      data: { tvShowId: show.id, tmdbId: id, seasonNumber: 1 },
+    });
+    const watched = await db.episode.create({
+      data: { seasonId: season.id, tmdbId: id, episodeNumber: 1 },
+    });
+    await db.episode.create({ data: { seasonId: season.id, tmdbId: id + 1, episodeNumber: 2 } });
+    const user = await db.user.create({ data: { displayName: 'Fixture' } });
+    try {
+      const entry = await db.userLibraryEntry.create({
+        data: { userId: user.id, mediaType: 'TV', tvShowId: show.id, status: 'WATCHING' },
+      });
+      await db.episodeProgress.create({
+        data: { libraryEntryId: entry.id, episodeId: watched.id },
+      });
+      let ambiguous = true;
+      get.mockImplementation(async (path) => {
+        if (path === `/tv/${id}`)
+          return {
+            ...detail(id),
+            status: 'Returning Series',
+            seasons: [{ id, season_number: 1, episode_count: 3 }],
+          };
+        if (path === `/tv/${id}/season/1`)
+          return {
+            id,
+            season_number: 1,
+            episodes: [
+              { id: id + (ambiguous ? 3 : 1), episode_number: 1 },
+              { id, episode_number: 2 },
+              { id: id + 2, episode_number: 3 },
+            ],
+          };
+        return page();
+      });
+      expect((await sync.run('SCHEDULED', 1, 'daily')).status).toBe('PARTIAL_SUCCESS');
+      expect(await db.episode.findUnique({ where: { id: watched.id } })).toMatchObject({
+        episodeNumber: 1,
+      });
+      ambiguous = false;
+      expect((await sync.run('SCHEDULED', 1, 'daily')).status).toBe('SUCCEEDED');
+      expect(
+        await db.episodeProgress.findFirst({
+          where: { libraryEntryId: entry.id },
+          include: { episode: true },
+        }),
+      ).toMatchObject({
+        episodeId: watched.id,
+        episode: { tmdbId: id, episodeNumber: 2, seasonId: season.id },
+      });
+      expect(await db.episode.count({ where: { seasonId: season.id } })).toBe(3);
+    } finally {
+      await db.userLibraryEntry.deleteMany({ where: { userId: user.id } });
+      await db.user.delete({ where: { id: user.id } });
+    }
+  });
+
+  it.each([1, 3])(
+    'adds validated details without overwriting existing episodes when the summary reports %i',
+    async (count) => {
+      const show = await db.tvShow.create({
+        data: { tmdbId: id, name: 'Show', status: 'Returning Series', provenance: 'TMDB' },
+      });
+      const season = await db.season.create({
+        data: { tvShowId: show.id, tmdbId: id, seasonNumber: 1 },
+      });
+      await db.episode.create({
+        data: { seasonId: season.id, tmdbId: id, episodeNumber: 1, name: 'Original' },
+      });
+      get.mockImplementation(async (path) => {
+        if (path === `/tv/${id}`)
+          return {
+            ...detail(id),
+            status: 'Returning Series',
+            seasons: [{ id, season_number: 1, episode_count: count }],
+          };
+        if (path === `/tv/${id}/season/1`)
+          return {
+            id,
+            season_number: 1,
+            episodes: [
+              { id, episode_number: 1, name: 'Different' },
+              { id: id + 1, episode_number: 2, name: 'New' },
+            ],
+          };
+        return page();
+      });
+      expect((await sync.run('SCHEDULED', 1, 'daily')).status).toBe('PARTIAL_SUCCESS');
+      expect(
+        await db.episode.findMany({
+          where: { seasonId: season.id },
+          orderBy: { episodeNumber: 'asc' },
+          select: { name: true },
+        }),
+      ).toEqual([{ name: 'Original' }, { name: 'New' }]);
+      expect(await repository.pending()).toEqual([
+        { media: 'tv', tmdbId: id, refreshSeasons: true },
+      ]);
+    },
+  );
+
+  it('refreshes ongoing shows outside the feeds, preserves IDs and retries a partial finale', async () => {
+    const show = await db.tvShow.create({
+      data: { tmdbId: id, name: 'Show', status: 'Returning Series', provenance: 'TMDB' },
+    });
+    const ended = await db.tvShow.create({
+      data: { tmdbId: id + 1, name: 'Ended', status: 'Ended', provenance: 'TMDB' },
+    });
+    const season = await db.season.create({
+      data: { tvShowId: show.id, seasonNumber: 1, tmdbId: id },
+    });
+    const ep = await db.episode.create({
+      data: { seasonId: season.id, episodeNumber: 1, tmdbId: id, name: 'Existing' },
+    });
+    let finale = false;
+    let collision = false;
+    get.mockImplementation(async (path) => {
+      if (path === `/tv/${id}`)
+        return {
+          ...detail(id),
+          status: finale ? 'Ended' : 'Returning Series',
+          number_of_seasons: 2,
+          number_of_episodes: 3,
+          seasons: [
+            { id, season_number: 1, episode_count: 2 },
+            { id: id + 1, season_number: 2, episode_count: 1 },
+          ],
+        };
+      if (path === `/tv/${id}/season/1`)
+        return {
+          id,
+          season_number: 1,
+          episodes: [
+            { id, episode_number: 1, name: 'Updated' },
+            { id: id + 1, episode_number: 2, name: 'New' },
+          ],
+        };
+      if (path === `/tv/${id}/season/2`)
+        return {
+          id: id + 1,
+          season_number: 2,
+          episodes: [
+            {
+              id: collision ? id + 3 : id + 2,
+              episode_number: 1,
+              name: finale ? 'Finale' : 'Next',
+            },
+          ],
+        };
+      return page();
+    });
+    expect(await sync.run('SCHEDULED', 1, 'daily')).toMatchObject({ status: 'SUCCEEDED' });
+    expect(get.mock.calls.some(([path]) => path === `/tv/${ended.tmdbId}`)).toBe(false);
+    expect(await db.episode.findUnique({ where: { id: ep.id } })).toMatchObject({
+      name: 'Updated',
+    });
+    expect(await db.episode.count({ where: { season: { tvShowId: show.id } } })).toBe(3);
+    get.mockClear();
+    finale = collision = true;
+    expect(await sync.run('SCHEDULED', 1, 'daily')).toMatchObject({ status: 'PARTIAL_SUCCESS' });
+    expect(get.mock.calls.some(([path]) => path === `/tv/${id}/season/1`)).toBe(false);
+    expect(await repository.pending()).toEqual([{ media: 'tv', tmdbId: id, refreshSeasons: true }]);
+    expect(await db.episode.findUnique({ where: { tmdbId: id + 2 } })).toMatchObject({
+      name: 'Next',
+    });
+    collision = false;
+    expect(await sync.run('SCHEDULED', 1, 'daily')).toMatchObject({ status: 'SUCCEEDED' });
+    expect(await db.episode.findUnique({ where: { tmdbId: id + 2 } })).toMatchObject({
+      name: 'Finale',
+    });
+    expect(await repository.pending()).toEqual([]);
+    expect(await db.season.count({ where: { tvShowId: show.id } })).toBe(2);
+  });
+
+  it('checks daily history under the lease and ignores feed-only and failed runs', async () => {
+    const due = new Date(0);
+    expect(await sync.run('MANUAL')).toMatchObject({ status: 'SUCCEEDED' });
+    get.mockRejectedValue(new Error('network failure'));
+    expect(await sync.run('SCHEDULED', 1, 'daily', due)).toMatchObject({ status: 'FAILED' });
+    expect(await sync.lastDailyStart()).toBeNull();
+    get.mockResolvedValue(page());
+    expect(await sync.run('SCHEDULED', 1, 'daily', due)).toMatchObject({ status: 'SUCCEEDED' });
+    const completed = await readRun(runIds[2]);
+    expect(completed).toMatchObject({
+      triggerType: 'SCHEDULED',
+      metadata: { completionScope: 'daily' },
+    });
+    expect(await sync.lastDailyStart()).toEqual(completed.startedAt);
+    get.mockClear();
+    expect(await sync.run('SCHEDULED', 1, 'daily', completed.startedAt)).toEqual({
+      status: 'UP_TO_DATE',
+    });
+    expect(get).not.toHaveBeenCalled();
+    expect(runIds).toHaveLength(3);
+    expect(await db.jobLease.findUnique({ where: { leaseName: 'sync_catalogue' } })).toMatchObject({
+      status: 'AVAILABLE',
+    });
+  });
+
   it('refuses overlap, deduplicates across feeds and reports inserts, updates and skips', async () => {
     let title = 'Original';
     get.mockImplementation(async (path) => {
@@ -210,6 +413,8 @@ describe('CatalogueSyncService with PostgreSQL', () => {
     expect(await readRun(runIds[0])).toMatchObject({
       metadata: { reconciliationStatus: 'RELEASE_BACKLOG', pagesProcessed: 6, pagesFailed: 0 },
     });
+    expect(await sync.run('SCHEDULED', 1, 'daily', new Date(0))).toEqual({ status: 'UP_TO_DATE' });
+    expect(runIds).toHaveLength(1);
     expect(await sync.run('MANUAL', 1, 'daily')).toMatchObject({ status: 'SUCCEEDED' });
     expect(await readRun(runIds[1])).toMatchObject({ metadata: { pagesProcessed: 5 } });
   });

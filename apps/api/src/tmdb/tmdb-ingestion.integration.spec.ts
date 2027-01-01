@@ -36,6 +36,35 @@ describe('TMDB Ingestion Integration Tests', () => {
     afterAll(async () => {
       if (lease) await leases.release(lease);
     });
+    it('saves a large aggregate cast, retaining identities across renames and removals', async () => {
+      const id = nextTmdbId();
+      const cast = Array.from({ length: 2000 }, (_, i) => ({
+        id: nextTmdbId(),
+        name: `Actor ${i}`,
+      }));
+      const show = () =>
+        TmdbMapper.mapTvShow({
+          id,
+          name: 'Long series',
+          overview: 'Fixture',
+          aggregate_credits: { id, cast },
+        });
+      const saved = await catalogueRepo.syncHeader(show(), lease);
+      const where = { tvShowId: saved.id };
+      expect(await prisma.personCredit.count({ where })).toBe(2000);
+      const first = await prisma.person.findUniqueOrThrow({ where: { tmdbId: cast[0].id } });
+      const removed = cast.pop()!;
+      cast[0].name = 'Updated name';
+      expect((await catalogueRepo.syncHeader(show(), lease)).outcome).toBe('updated');
+      expect(await prisma.personCredit.count({ where })).toBe(1999);
+      expect(await prisma.person.findUnique({ where: { id: first.id } })).toMatchObject({
+        name: 'Updated name',
+      });
+      expect(
+        await prisma.personCredit.count({ where: { ...where, person: { tmdbId: removed.id } } }),
+      ).toBe(0);
+      expect((await catalogueRepo.syncHeader(show(), lease)).outcome).toBe('unchanged');
+    });
     it.each(['movie', 'tv'] as const)(
       'serializes overlapping %s inserts and invalidates only semantic changes',
       async (media) => {

@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
-import type { CatalogueCandidate, ReleaseCursor, ReleaseWindow } from './catalogue-discovery.js';
+import { PIPELINE_NAMES } from '../observability/observability.constants.js';
+import {
+  ONGOING_TV_STATUSES,
+  type CatalogueCandidate,
+  type ReleaseCursor,
+  type ReleaseWindow,
+} from './catalogue-discovery.js';
 
 export interface SyncLease {
   owner: string;
@@ -47,6 +53,21 @@ export async function renewSyncLease(
 export class CatalogueSyncRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  public async lastDailyStart(): Promise<Date | null> {
+    // A partial pass has committed its checkpoint. Leave its backlog for the
+    // next scheduled pass instead of exhausting the page budget on restarts.
+    const last = await this.prisma.pipelineRun.findFirst({
+      where: {
+        pipelineName: PIPELINE_NAMES.CATALOGUE_SYNC,
+        status: { in: ['SUCCEEDED', 'PARTIAL_SUCCESS'] },
+        metadata: { path: ['completionScope'], equals: 'daily' },
+      },
+      orderBy: { startedAt: 'desc' },
+      select: { startedAt: true },
+    });
+    return last?.startedAt ?? null;
+  }
+
   public async acquire(): Promise<SyncLease | null> {
     const owner = randomUUID();
     const [row] = await this.prisma.$queryRaw<{ token: bigint }[]>`
@@ -76,6 +97,15 @@ export class CatalogueSyncRepository {
         AND owner_job_id=${lease.owner}::uuid AND fencing_token=${lease.token}`;
   }
 
+  public async ongoingShows(): Promise<CatalogueCandidate[]> {
+    const shows = await this.prisma.tvShow.findMany({
+      where: { provenance: 'TMDB', status: { in: ONGOING_TV_STATUSES } },
+      select: { tmdbId: true },
+      orderBy: { tmdbId: 'asc' },
+    });
+    return shows.map(({ tmdbId }) => ({ media: 'tv', tmdbId, refreshSeasons: true }));
+  }
+
   public async pending(): Promise<CatalogueCandidate[]> {
     const record = await this.prisma.systemConfig.findUnique({ where: { key: pendingKey } });
     if (!record) return [];
@@ -88,6 +118,7 @@ export class CatalogueSyncRepository {
           typeof item === 'object' &&
           'media' in item &&
           (item.media === 'movie' || item.media === 'tv') &&
+          (!('refreshSeasons' in item) || (item.media === 'tv' && item.refreshSeasons === true)) &&
           'tmdbId' in item &&
           typeof item.tmdbId === 'number' &&
           Number.isInteger(item.tmdbId) &&

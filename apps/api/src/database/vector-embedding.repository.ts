@@ -9,6 +9,14 @@ import {
   EMBEDDING_DIMENSIONS,
 } from '@cinesphere/shared';
 import { contentHash, hasUsableMetadata } from '../embeddings/canonical-text.js';
+import {
+  dailyBinding,
+  dailyWindow,
+  requireLocalCatalogue,
+  DailyTarget,
+  DailyWindow,
+} from '../embeddings/daily-generation.js';
+import { PIPELINE_NAMES } from '../observability/observability.constants.js';
 import { PrismaService } from './prisma.service.js';
 import { latestFeedback, mediaKey } from './recommendation-feedback.js';
 import {
@@ -25,7 +33,8 @@ export interface DisposableEmbeddingTarget {
 }
 export interface EmbeddingCapability {
   readonly target: Readonly<DisposableEmbeddingTarget>;
-  readonly kind: 'DISPOSABLE' | 'DEVELOPMENT';
+  readonly kind: 'DISPOSABLE' | 'DEVELOPMENT' | 'DAILY';
+  readonly window?: DailyWindow;
 }
 export interface EmbeddingLease {
   owner: string;
@@ -181,20 +190,67 @@ export class VectorEmbeddingRepository {
     return capability;
   }
 
-  private async identity(
-    tx: Tx,
-    expected: DisposableEmbeddingTarget,
-    role?: string,
-  ): Promise<void> {
+  /** Read-only configuration for an operator to approve locally. */
+  async dailySettings(): Promise<{ since: string; binding: string }> {
+    requireLocalCatalogue();
+    const target = await this.readIdentity(this.prisma);
+    if (target.databaseName !== 'cinesphere') throw new Error('DATABASE_IDENTITY_MISMATCH');
+    const since = process.env.CATALOGUE_EMBEDDINGS_SINCE || new Date().toISOString();
+    if (!Number.isFinite(Date.parse(since))) throw new Error('INVALID_ACTIVATION_TIME');
+    return { since, binding: dailyBinding(target, since) };
+  }
+
+  async verifyDaily(syncRunId: string): Promise<EmbeddingCapability> {
+    const sync = await this.prisma.pipelineRun.findFirstOrThrow({
+      where: {
+        pipelineName: PIPELINE_NAMES.CATALOGUE_SYNC,
+        triggerType: 'SCHEDULED',
+        status: { in: ['SUCCEEDED', 'PARTIAL_SUCCESS'] },
+        metadata: { path: ['completionScope'], equals: 'daily' },
+      },
+      orderBy: { startedAt: 'desc' },
+      select: { id: true, startedAt: true, completedAt: true },
+    });
+    if (sync.id !== syncRunId) throw new Error('DAILY_SYNC_MISMATCH');
+    const actual = await this.readIdentity(this.prisma);
+    const target = Object.freeze({
+      databaseName: actual.databaseName,
+      databaseOid: actual.databaseOid,
+      systemIdentifier: actual.systemIdentifier,
+      serverAddress: actual.serverAddress,
+      port: actual.port,
+      role: actual.role,
+    });
+    const window = dailyWindow(target, sync);
+    const cap = Object.freeze({ kind: 'DAILY' as const, target, window });
+    this.capabilities.add(cap);
+    this.development.set(cap, {
+      role: target.role,
+      check: () => {
+        dailyWindow(target, sync);
+      },
+    });
+    return cap;
+  }
+
+  private async readIdentity(tx: Tx): Promise<DailyTarget> {
     const [actual] = await tx.$queryRaw<
       Array<DisposableEmbeddingTarget & { version: number; role: string }>
     >`
       SELECT current_database() AS "databaseName", (SELECT oid::int FROM pg_database WHERE datname=current_database()) AS "databaseOid",
       (SELECT system_identifier::text FROM pg_control_system()) AS "systemIdentifier", inet_server_addr()::text AS "serverAddress",
       inet_server_port() AS port, current_setting('server_version_num')::int AS version, current_user AS role`;
+    if (!actual || actual.version < 160000) throw new Error('DATABASE_IDENTITY_MISMATCH');
+    return actual;
+  }
+
+  private async identity(
+    tx: Tx,
+    expected: DisposableEmbeddingTarget,
+    role?: string,
+  ): Promise<void> {
+    const actual = await this.readIdentity(tx);
     if (
-      !actual ||
-      actual.version < 160000 ||
       (role !== undefined && actual.role !== role) ||
       (['databaseName', 'databaseOid', 'systemIdentifier', 'serverAddress', 'port'] as const).some(
         (k) => actual[k] !== expected[k],
@@ -562,13 +618,22 @@ export class VectorEmbeddingRepository {
     mediaType: 'MOVIE' | 'TV',
     after: string | null,
     take = 32,
+    window?: DailyWindow,
   ): Promise<EmbeddingCandidate[]> {
     if (!Number.isInteger(take) || take < 1 || take > 32) throw new Error('INVALID_BATCH_SIZE');
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         const args = {
-          where: after ? { id: { gt: after } } : {},
+          where: {
+            ...(after ? { id: { gt: after } } : {}),
+            ...(window
+              ? {
+                  provenance: 'TMDB' as const,
+                  updatedAt: { gte: new Date(window.since), lt: new Date(window.through + 1) },
+                }
+              : {}),
+          },
           orderBy: { id: 'asc' as const },
           take,
           select: { id: true },
@@ -634,13 +699,29 @@ export class VectorEmbeddingRepository {
     return this.withCoordination(cap, lease, async (tx) => {
       const running = await tx.$queryRaw<
         Array<{ id: string }>
-      >`SELECT id FROM pipeline_runs WHERE id=${attempt.runId}::uuid AND pipeline_name='ml_embedding_generation' AND status='RUNNING' FOR SHARE`;
+      >`SELECT id FROM pipeline_runs WHERE id=${attempt.runId}::uuid AND pipeline_name='ml_embedding_generation' AND status='RUNNING'
+        AND (${cap.window?.syncRunId ?? null}::text IS NULL OR
+             (trigger_type='SCHEDULED' AND metadata->>'catalogueRunId'=${cap.window?.syncRunId ?? null}::text))
+        FOR SHARE`;
       if (running.length !== 1) throw new Error('GENERATION_RUN_NOT_RUNNING');
       if (input.mediaType === 'MOVIE')
         await tx.$queryRaw`SELECT id FROM movies WHERE id=${input.mediaId}::uuid FOR NO KEY UPDATE`;
       else
         await tx.$queryRaw`SELECT id FROM tv_shows WHERE id=${input.mediaId}::uuid FOR NO KEY UPDATE`;
       const current = await this.input(tx, input.mediaType, input.mediaId);
+      if (cap.window) {
+        const lookup = { where: { id: input.mediaId }, select: { updatedAt: true } };
+        const row =
+          input.mediaType === 'MOVIE'
+            ? await tx.movie.findUnique(lookup)
+            : await tx.tvShow.findUnique(lookup);
+        if (
+          !row ||
+          row.updatedAt.getTime() < cap.window.since ||
+          row.updatedAt.getTime() > cap.window.through
+        )
+          return 'CONFLICT';
+      }
       if (
         !current ||
         current.provenance !== 'TMDB' ||

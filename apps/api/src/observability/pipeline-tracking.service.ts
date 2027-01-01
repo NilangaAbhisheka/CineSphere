@@ -87,6 +87,7 @@ const STRING_METADATA_KEYS: ReadonlySet<AllowedMetadataKey> = new Set([
   'executionMode',
   'reconciliationStatus',
   'completionScope',
+  'catalogueRunId',
   'selectionCursor',
   'selectionLeaseToken',
 ]);

@@ -28,6 +28,7 @@ const MAX_LINE_BYTES = 1024 * 1024;
 export const DEFAULT_MAX_CANDIDATES = 16;
 export const DEFAULT_PYTHON_BATCH_SIZE = 4;
 export const MAX_CANDIDATES = 32;
+const MAX_DAILY_COHORTS = 16;
 
 /** Bounded byte reader: readline would accumulate an arbitrarily large line. */
 export async function* boundedLines(file: string): AsyncGenerator<string> {
@@ -228,6 +229,44 @@ export class EmbeddingBatchService {
     );
   }
 
+  /** Only the scheduler supplies a committed daily run. No caller-supplied
+   * interpreter, model, candidate IDs or database target are accepted here. */
+  async runDaily(syncRunId: string, signal: AbortSignal): Promise<EmbeddingRunSummary> {
+    const root = path.resolve(__dirname, '../../../..');
+    const directory = path.join(root, 'data', 'processed', 'daily-embeddings');
+    const python = path.join(
+      root,
+      'ml',
+      '.venv-baseline',
+      ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']),
+    );
+    const script = path.join(root, 'ml', 'scripts', 'generate_embeddings.py');
+    let limit = MAX_DAILY_COHORTS;
+    for (let cohort = 0; ; cohort++) {
+      if (signal.aborted) throw new Error('EMBEDDING_CANCELLED');
+      const cap = await this.vectors.embeddings.verifyDaily(syncRunId);
+      fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+      // The exclusive journal created by runCohort also prevents replay.
+      const reportPath = path.join(directory, `${syncRunId}-${cohort}.jsonl`);
+      const summary = await this.runCohort(
+        { target: cap.target, python, script, reportPath, signal, maxCandidates: MAX_CANDIDATES },
+        async () => cap,
+        'scheduled_daily',
+      );
+      // Never loop on failed candidates or chase a moving inventory.
+      if (!cohort)
+        limit = Math.min(limit, 1 + Math.ceil(summary.deferredAtSelection / MAX_CANDIDATES));
+      if (
+        !summary.deferredAtSelection ||
+        cohort + 1 >= limit ||
+        summary.failed ||
+        summary.conflicts ||
+        summary.warnings?.length
+      )
+        return summary;
+    }
+  }
+
   private async runCohort(
     options: EmbeddingRunOptions,
     authorize: () => Promise<EmbeddingCapability>,
@@ -301,8 +340,9 @@ export class EmbeddingBatchService {
     try {
       runId = await this.tracking.startRun({
         pipelineName: 'ml_embedding_generation',
-        triggerType: PipelineTriggerType.MANUAL,
+        triggerType: cap.window ? PipelineTriggerType.SCHEDULED : PipelineTriggerType.MANUAL,
         metadata: {
+          ...(cap.window ? { catalogueRunId: cap.window.syncRunId } : {}),
           modelName: EMBEDDING_MODEL_NAME,
           modelRevision: EMBEDDING_MODEL_VERSION,
           dimensions: 768,
@@ -342,7 +382,7 @@ export class EmbeddingBatchService {
           let after: string | null = null;
           while (true) {
             await beat();
-            const page = await this.vectors.embeddings.page(mediaType, after, 32);
+            const page = await this.vectors.embeddings.page(mediaType, after, 32, cap.window);
             if (!page.length) break;
             for (const row of page) {
               const { input: record, category } = row;
@@ -411,6 +451,7 @@ export class EmbeddingBatchService {
         // All-invalid cohorts retain the preparation error and never start a worker.
         if (summary.failed === summary.selected) throw new Error('INPUT_TOO_LARGE');
         checkLaunch?.();
+        if (cap.window) await this.vectors.embeddings.assertCapability(cap);
         const startedAtMs = Date.now();
         const finishedAtMs = await this.infer(
           { ...options, batchSize: size },

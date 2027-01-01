@@ -430,11 +430,51 @@ Movie and TV metadata is sourced from [The Movie Database (TMDB)](https://www.th
 
 ### Daily catalogue synchronization
 
-The NestJS API can refresh movie and TV headers from daily trending, popular and newly released titles. Automatic writes are disabled by default. To enable an approved deployment, supply a valid `TMDB_READ_ACCESS_TOKEN`, set `CATALOGUE_SYNC_ENABLED=true` and restart the API. The daily time is `CATALOGUE_SYNC_UTC=03:00` (24-hour UTC). `CATALOGUE_SYNC_PAGES_PER_FEED=5` accepts integers from 1 to 500. The API must be running at the scheduled time. Startup does not trigger a run.
+The NestJS API can refresh movie and TV headers from daily trending, popular and newly released titles. Automatic writes are disabled by default. To enable an approved deployment, supply a valid `TMDB_READ_ACCESS_TOKEN`, set `CATALOGUE_SYNC_ENABLED=true` and restart the API. The daily time is `CATALOGUE_SYNC_UTC=03:00` (24-hour UTC). `CATALOGUE_SYNC_PAGES_PER_FEED=5` accepts integers from 1 to 500. The hosted demo and dedicated E2E API do not run this scheduler.
+
+At startup the API checks the most recent scheduled time in the background. On first use it waits for today's scheduled time if that time is still ahead. If a scheduled run was missed, the API starts one bounded daily pass, even after several days offline. A successful or partially successful daily pass started since the scheduled time counts as covered. Restarting does not repeat it. Failed or interrupted passes can resume at the next startup. A busy lease or an unavailable database prompts one more check after 125 seconds.
 
 Discovery starts with the previous complete UTC day on first use. Later runs resume saved movie and TV release pages, refresh bounded trending and popular feeds, and retry failed titles. The internal service also supports `CatalogueSyncService.run('MANUAL', 5, 'daily')`. Check `pipeline_runs` under `sync_catalogue` for counts and failures. Overlapping calls return `BUSY`.
 
-Existing UNKNOWN and SYNTHETIC records are protected. Changes to embedding inputs mark vectors stale through database triggers. Embedding generation and detailed TV season ingestion remain separate.
+Daily passes also check every verified TMDB series marked `Returning Series` or `In Production`, including shows absent from the feeds. The API fetches missing seasons, seasons with changed episode counts and the latest season. It can pick up a finale even if the show just ended. The first pass can add older seasons for newly discovered shows. Existing UNKNOWN and SYNTHETIC records remain protected.
+
+The API keeps local season and episode IDs stable. Within one season it can apply a numbering correction when TMDB still identifies every existing episode. Watch progress stays attached to the same episode. If the series summary and season details disagree on counts, the API can add validated new episodes, preserves existing data and keeps the show pending. Ambiguous identity changes roll back the season transaction.
+
+#### Automatic embeddings after the daily sync
+
+On an approved local database, the scheduler can generate embeddings after a successful or partially successful daily sync, including startup catch-up. This requires the Python environment in `ml/.venv-baseline` and the pinned `all-mpnet-base-v2` model in the local cache. Inference runs offline.
+
+1. With daily sync enabled in the root `.env`, run `pnpm --filter @cinesphere/api build` and then `pnpm --filter @cinesphere/api exec dotenv -e ../../.env -- node dist/scripts/daily-embedding-settings.js` from the repository root. The second command reads the local database identity and prints two configuration values. It preserves an existing activation time.
+2. Save the printed `CATALOGUE_EMBEDDINGS_SINCE` and `CATALOGUE_EMBEDDINGS_BINDING` in the root `.env`, set `CATALOGUE_EMBEDDINGS_ENABLED=true` and restart the API. A changed database identity, server address, role or model requires reviewing the target and regenerating the binding. Set the flag to `false` and restart to disable only automatic embeddings.
+
+The API checks verified TMDB movies and shows added or updated since activation through the end of the sync. It requires a usable title and overview and skips current vectors. Episode changes alone do not affect a show's embedding. Each pass can run up to 16 cohorts of 32 titles within an hour of catalogue completion. Unfinished work remains eligible after the next daily sync. An embedding failure leaves the catalogue sync committed.
+
+Check `pipeline_runs` for `ml_embedding_generation` with trigger `SCHEDULED`. Each cohort's `metadata.catalogueRunId` links to its `sync_catalogue` run. Local journals are under `data/processed/daily-embeddings`.
+
+#### Checking the latest scheduled run
+
+Run this read-only query against the local database. It returns the latest scheduled catalogue pass and each associated embedding cohort in execution order.
+
+```sql
+WITH latest AS (
+  SELECT id FROM pipeline_runs
+  WHERE pipeline_name = 'sync_catalogue' AND trigger_type = 'SCHEDULED'
+    AND metadata->>'completionScope' = 'daily'
+  ORDER BY started_at DESC LIMIT 1
+)
+SELECT r.pipeline_name, r.status, r.started_at, r.completed_at,
+       r.records_read, r.records_inserted, r.records_updated, r.records_rejected,
+       r.metadata->>'partialTvCount' AS incomplete_shows,
+       r.metadata->>'deferredAtSelection' AS deferred_embeddings,
+       r.error_code
+FROM pipeline_runs r CROSS JOIN latest
+WHERE r.id = latest.id
+   OR (r.pipeline_name = 'ml_embedding_generation'
+       AND r.metadata->>'catalogueRunId' = latest.id::text)
+ORDER BY r.started_at;
+```
+
+Catalogue counters refer to titles. A show can gain episodes even if its header was unchanged. A partial pass can indicate remaining release pages, failed requests or an incomplete season. The API saves pending titles for retry. Check the last cohort's deferred count for remaining embedding work. A manual catalogue pass does not launch scheduled inference.
 
 ### Similarity refresh
 
